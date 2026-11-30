@@ -1,10 +1,21 @@
-import type { AppState, PhotoAsset, Rect } from "../types";
-import { aspectRatioValue, getRenderableLeafRects } from "./layout";
-import { getCoverTransform } from "./photos";
+import type { AppState, LeafRect, PhotoAsset, Rect } from "../types";
+import { aspectRatioValue, DEFAULT_EXPORT_SIZE, getRenderableLeafRects } from "./layout";
+import { getPlacedImageRect } from "./photos";
 
 export type ExportOptions = {
   size?: number;
   fileName?: string;
+};
+
+export type ExportCellPlan = {
+  leaf: LeafRect;
+  photo?: PhotoAsset;
+  imageRect?: Rect;
+};
+
+export type ExportDrawPlan = {
+  rect: Rect;
+  cells: ExportCellPlan[];
 };
 
 let lastExportTimestamp = -1;
@@ -59,12 +70,42 @@ function loadImage(photo: PhotoAsset): Promise<HTMLImageElement> {
   });
 }
 
+export function getExportDrawPlan(
+  state: AppState,
+  size = DEFAULT_EXPORT_SIZE,
+): ExportDrawPlan {
+  const rect = getExportRect(state.layout.aspectRatio, size);
+  const spacingScale = size / DEFAULT_EXPORT_SIZE;
+  const leafRects = getRenderableLeafRects(state.layout, rect, spacingScale);
+  const photosById = new Map(state.photos.map((photo) => [photo.id, photo]));
+
+  const cells = leafRects.map((leaf): ExportCellPlan => {
+    const placement = state.placements[leaf.id];
+    if (!placement) {
+      return { leaf };
+    }
+
+    const photo = photosById.get(placement.photoId);
+    if (!photo) {
+      return { leaf };
+    }
+
+    return {
+      leaf,
+      photo,
+      imageRect: getPlacedImageRect(placement, photo, rect),
+    };
+  });
+
+  return { rect, cells };
+}
+
 export async function exportCollage(
   state: AppState,
   options: ExportOptions = {},
 ): Promise<void> {
-  const size = options.size ?? 2048;
-  const rect = getExportRect(state.layout.aspectRatio, size);
+  const size = options.size ?? DEFAULT_EXPORT_SIZE;
+  const { rect, cells } = getExportDrawPlan(state, size);
   const canvas = document.createElement("canvas");
   canvas.width = rect.width;
   canvas.height = rect.height;
@@ -77,18 +118,13 @@ export async function exportCollage(
   context.fillStyle = "#f7f4ef";
   context.fillRect(0, 0, canvas.width, canvas.height);
 
-  const leafRects = getRenderableLeafRects(state.layout, rect);
-  const photosById = new Map(state.photos.map((photo) => [photo.id, photo]));
   const loadedImages = new Map<string, HTMLImageElement>();
 
-  for (const leaf of leafRects) {
-    const placement = state.placements[leaf.id];
-    if (!placement) {
-      continue;
-    }
+  for (const { leaf, photo, imageRect } of cells) {
+    context.fillStyle = "#fffaf1";
+    context.fillRect(leaf.rect.x, leaf.rect.y, leaf.rect.width, leaf.rect.height);
 
-    const photo = photosById.get(placement.photoId);
-    if (!photo) {
+    if (!photo || !imageRect) {
       continue;
     }
 
@@ -98,17 +134,11 @@ export async function exportCollage(
       loadedImages.set(photo.id, image);
     }
 
-    const cover = getCoverTransform(photo, leaf.rect);
-    const width = cover.width * placement.scale;
-    const height = cover.height * placement.scale;
-    const x = leaf.rect.x + (leaf.rect.width - width) / 2 + placement.offsetX;
-    const y = leaf.rect.y + (leaf.rect.height - height) / 2 + placement.offsetY;
-
     context.save();
     context.beginPath();
     context.rect(leaf.rect.x, leaf.rect.y, leaf.rect.width, leaf.rect.height);
     context.clip();
-    context.drawImage(image, x, y, width, height);
+    context.drawImage(image, imageRect.x, imageRect.y, imageRect.width, imageRect.height);
     context.restore();
   }
 

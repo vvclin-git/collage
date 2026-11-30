@@ -112,6 +112,8 @@ button:disabled {
   border: 1px solid #c6baaa;
   border-radius: 8px;
   padding: 14px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .stage-host {
@@ -131,6 +133,8 @@ button:disabled {
     -14px 0;
   overflow: hidden;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .control-panel {
@@ -273,6 +277,8 @@ input:focus-visible {
 .advanced-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; line-height: 1; background: transparent; color: #26323d; }
 .advanced-spacing-fields { display: grid; gap: 14px; padding: 4px 14px 14px; }
 .spacing-label-row { display: flex; align-items: baseline; gap: 6px; }
+.adjust-layout-tools { display: grid; gap: 14px; }
+.photo-view-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mobile-export-label { display: none; }
 
 .visually-hidden {
@@ -429,7 +435,7 @@ input:focus-visible {
   font-size: 0.76rem;
 }
 
-.tray-photo[aria-disabled="true"] {
+.tray-photo.is-pick-disabled {
   opacity: 0.72;
 }
 
@@ -685,8 +691,24 @@ input:focus-visible {
   }
 
   .fine-tune-tools > label:not(.desktop-import-action),
+  .fine-tune-tools > .photo-view-actions,
+  .fine-tune-tools > .adjust-layout-tools,
   .fine-tune-tools > .advanced-spacing:has(.advanced-spacing-fields) {
     grid-column: 1 / -1;
+  }
+
+  .fine-tune-tools > .photo-view-actions {
+    gap: 6px;
+  }
+
+  .fine-tune-tools > .photo-view-actions button {
+    min-height: 36px;
+    padding: 0 6px;
+    font-size: 0.78rem;
+  }
+
+  .fine-tune-tools > .adjust-layout-tools {
+    gap: 10px;
   }
 
   .fine-tune-tools .advanced-spacing-fields {

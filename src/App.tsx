@@ -64,10 +64,10 @@ export function App() {
       break;
     case "manual-aspect":
       content = (
-        <main className="workflow-screen manual-aspect-screen">
+        <section className="workflow-screen manual-aspect-screen" aria-label="Choose canvas aspect ratio">
           <EmptyCanvasPreview message="Choose the canvas shape for your manual layout" />
           <ManualAspectPanel initialValue={aspectRatio} onApply={startManualLayout} onClose={cancelManualAspect} />
-        </main>
+        </section>
       );
       break;
     case "manual-layout":

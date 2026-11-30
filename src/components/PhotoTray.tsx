@@ -40,13 +40,12 @@ export function PhotoTray({
       </div>
       <div className="tray-list">
         {photos.length === 0 ? (
-          <div className="empty-tray">Unused photos appear here.</div>
+          <div className="empty-tray">Imported photos appear here.</div>
         ) : (
           photos.map((photo) => (
             <div
               key={photo.id}
-              className="tray-photo"
-              aria-disabled={!canPickPhoto}
+              className={canPickPhoto ? "tray-photo" : "tray-photo is-pick-disabled"}
               draggable
               onDragStart={(event) => {
                 event.dataTransfer.setData("application/x-photo-id", photo.id);
@@ -70,6 +69,7 @@ export function PhotoTray({
               <button
                 type="button"
                 className="tray-remove"
+                disabled={isExporting}
                 onClick={() => onRemovePhoto(photo.id)}
                 aria-label={`Remove ${photo.fileName}`}
                 title="Remove image"

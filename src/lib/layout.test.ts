@@ -3,13 +3,21 @@ import type { CollageNode, LayoutState } from "../types";
 import {
   aspectRatioValue,
   clampRatio,
+  clampSplitHandlePosition,
+  collapseSplit,
+  collectLeafIds,
   createWeightedLinearLayout,
+  formatAspectValue,
+  getCanonicalCanvasRect,
   getPreviewSpacingScale,
   equalizeSplitChildren,
   equalizeSelectedLeaves,
   getRenderableLeafRects,
   getSplitGesture,
+  getSplitHandleRatio,
+  getSplitHandles,
   layoutNode,
+  parseCustomAspectRatio,
   removeSplit,
   splitLeaf,
   updateSplitRatio,
@@ -128,7 +136,7 @@ describe("layout engine", () => {
     ]);
   });
 
-  it("splits only the requested leaf and clamps ratio", () => {
+  it("splits only the requested leaf, retains original leaf as first child, and clamps ratio", () => {
     const next = splitLeaf(root, "root", "vertical", 0.95);
 
     expect(next.type).toBe("split");
@@ -136,7 +144,91 @@ describe("layout engine", () => {
       expect(next.direction).toBe("vertical");
       expect(next.ratio).toBe(0.85);
       expect(next.children).toHaveLength(2);
+      expect(next.children[0]).toEqual({ id: "root", type: "leaf" });
+      expect(next.children[1].type).toBe("leaf");
+      expect(next.children[1].id).not.toBe("root");
     }
+  });
+
+  it("preserves unaffected subtrees when splitting nested leaves", () => {
+    const untouched: CollageNode = { id: "right", type: "leaf" };
+    const tree: CollageNode = {
+      id: "root-split",
+      type: "split",
+      direction: "vertical",
+      ratio: 0.5,
+      children: [{ id: "left", type: "leaf" }, untouched],
+    };
+
+    const next = splitLeaf(tree, "left", "horizontal", 0.4);
+    expect(next.type).toBe("split");
+    if (next.type !== "split") return;
+    expect(next.children[1]).toBe(untouched);
+    expect(next.children[0].type).toBe("split");
+    if (next.children[0].type !== "split") return;
+    expect(next.children[0].children[0]).toEqual({ id: "left", type: "leaf" });
+    expect(next.children[0].children[1].id).not.toBe("left");
+  });
+
+  it("collapses subtrees deterministically in visual order and reports removed IDs", () => {
+    const unaffected: CollageNode = { id: "outside", type: "leaf" };
+    const tree: CollageNode = {
+      id: "outer",
+      type: "split",
+      direction: "vertical",
+      ratio: 0.5,
+      children: [
+        unaffected,
+        {
+          id: "inner",
+          type: "split",
+          direction: "horizontal",
+          ratio: 0.5,
+          children: [
+            { id: "top", type: "leaf" },
+            {
+              id: "deep",
+              type: "split",
+              direction: "vertical",
+              ratio: 0.5,
+              children: [
+                { id: "bottom-left", type: "leaf" },
+                { id: "bottom-right", type: "leaf" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const keepOccupied = collapseSplit(tree, "inner", new Set(["bottom-left", "bottom-right"]));
+    expect(keepOccupied.retainedLeafId).toBe("bottom-left");
+    expect(keepOccupied.removedLeafIds).toEqual(["top", "bottom-right"]);
+    expect(keepOccupied.removedSplitIds).toEqual(["inner", "deep"]);
+    expect(collectLeafIds(keepOccupied.root)).toEqual(["outside", "bottom-left"]);
+    if (keepOccupied.root.type === "split") {
+      expect(keepOccupied.root.children[0]).toBe(unaffected);
+    }
+
+    const keepEmptyFirst = collapseSplit(tree, "inner", new Set(["outside"]));
+    expect(keepEmptyFirst.retainedLeafId).toBe("top");
+    expect(keepEmptyFirst.removedLeafIds).toEqual(["bottom-left", "bottom-right"]);
+    expect(collectLeafIds(keepEmptyFirst.root)).toEqual(["outside", "top"]);
+  });
+
+  it("computes canonical unit canvas rectangles preserving aspect ratio", () => {
+    expect(getCanonicalCanvasRect({ kind: "preset", value: "16:9" })).toEqual({
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 9 / 16,
+    });
+    expect(getCanonicalCanvasRect({ kind: "preset", value: "9:16" })).toEqual({
+      x: 0,
+      y: 0,
+      width: 9 / 16,
+      height: 1,
+    });
   });
 
   it("updates and removes split nodes immutably", () => {
@@ -351,5 +443,50 @@ describe("layout engine", () => {
       { id: "d", rect: { x: 60, y: 0, width: 20, height: 50 } },
       { id: "e", rect: { x: 80, y: 0, width: 20, height: 50 } },
     ]);
+  });
+
+  it("clamps split handle drag positions and derives ratios for both axes", () => {
+    const verticalTree: CollageNode = {
+      id: "v",
+      type: "split",
+      direction: "vertical",
+      ratio: 0.5,
+      children: [{ id: "a", type: "leaf" }, { id: "b", type: "leaf" }],
+    };
+    const [vHandle] = getSplitHandles(verticalTree, { x: 10, y: 20, width: 200, height: 100 });
+    expect(vHandle).toBeDefined();
+    if (!vHandle) return;
+
+    expect(clampSplitHandlePosition(vHandle, { x: -50, y: 999 })).toEqual({ x: 34, y: 20 });
+    expect(clampSplitHandlePosition(vHandle, { x: 500, y: 999 })).toEqual({ x: 174, y: 20 });
+    expect(getSplitHandleRatio(vHandle, { x: 104, y: 20 })).toBeCloseTo(0.5);
+    expect(getSplitHandleRatio(vHandle, { x: 0, y: 20 })).toBe(0.15);
+
+    const horizontalTree: CollageNode = {
+      id: "h",
+      type: "split",
+      direction: "horizontal",
+      ratio: 0.5,
+      children: [{ id: "a", type: "leaf" }, { id: "b", type: "leaf" }],
+    };
+    const [hHandle] = getSplitHandles(horizontalTree, { x: 10, y: 20, width: 200, height: 100 });
+    expect(hHandle).toBeDefined();
+    if (!hHandle) return;
+
+    expect(clampSplitHandlePosition(hHandle, { x: 999, y: 0 })).toEqual({ x: 10, y: 29 });
+    expect(clampSplitHandlePosition(hHandle, { x: 999, y: 500 })).toEqual({ x: 10, y: 99 });
+    expect(getSplitHandleRatio(hHandle, { x: 10, y: 64 })).toBeCloseTo(0.5);
+    expect(getSplitHandleRatio({ ...hHandle, parentRect: { x: 0, y: 0, width: 0, height: 0 } }, { x: 0, y: 0 })).toBe(0.5);
+  });
+
+  it("formats and validates custom aspect ratios consistently", () => {
+    expect(formatAspectValue(5.324999999999)).toBe("5.325");
+    expect(formatAspectValue(1.23456789)).toBe("1.2346");
+    expect(parseCustomAspectRatio("10", "1")).toEqual({ ok: true, width: 10, height: 1 });
+    expect(parseCustomAspectRatio("1", "10")).toEqual({ ok: true, width: 1, height: 10 });
+    expect(parseCustomAspectRatio("10.1", "1")).toEqual({ ok: false });
+    expect(parseCustomAspectRatio("0", "1")).toEqual({ ok: false });
+    expect(parseCustomAspectRatio("-2", "1")).toEqual({ ok: false });
+    expect(parseCustomAspectRatio("abc", "1")).toEqual({ ok: false });
   });
 });

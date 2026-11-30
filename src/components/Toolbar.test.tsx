@@ -85,4 +85,85 @@ describe("Toolbar controls", () => {
     expect(screen.getByRole("button", { name: "Adjust Layout" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Exporting..." })).toBeDisabled();
   });
+
+  it("renders and disables adjust-layout controls inside CollageControls when in adjust mode", () => {
+    const base = {
+      canZoomPhoto: false,
+      zoomScale: 1,
+      gap: 24,
+      padding: 16,
+      aspectRatio: { kind: "preset", value: "1:1" } as AspectRatio,
+      canDeleteSplit: true,
+      selectedCellCount: 2,
+      onImportFiles: vi.fn(),
+      onToggleInteractionMode: vi.fn(),
+      onZoomChange: vi.fn(),
+      onSpacingChange: vi.fn(),
+      onAspectRatioChange: vi.fn(),
+      onDeleteSplit: vi.fn(),
+      onEqualize: vi.fn(),
+      onResetLayout: vi.fn(),
+      onExport: vi.fn(),
+    };
+    const { rerender } = render(<CollageControls {...base} interactionMode="photo" isExporting={false} />);
+    expect(screen.queryByLabelText("Aspect")).not.toBeInTheDocument();
+
+    rerender(<CollageControls {...base} interactionMode="adjust" isExporting={false} />);
+    expect(screen.getByLabelText("Aspect")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Delete Line" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Equalize Widths" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Equalize Heights" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reset" })).toBeEnabled();
+
+    rerender(<CollageControls {...base} interactionMode="adjust" isExporting />);
+    expect(screen.getByLabelText("Aspect")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete Line" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Equalize Widths" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
+  });
+
+  it("shows photo view actions only when a placed photo is selected and gates Paste View until copied", () => {
+    const onCenterPhoto = vi.fn();
+    const onCopyView = vi.fn();
+    const onPasteView = vi.fn();
+    const base = {
+      interactionMode: "photo" as const,
+      isExporting: false,
+      zoomScale: 1.5,
+      gap: 24,
+      padding: 16,
+      onImportFiles: vi.fn(),
+      onToggleInteractionMode: vi.fn(),
+      onZoomChange: vi.fn(),
+      onCenterPhoto,
+      onCopyView,
+      onPasteView,
+      onSpacingChange: vi.fn(),
+      onExport: vi.fn(),
+    };
+    const { rerender } = render(<CollageControls {...base} canZoomPhoto={false} hasCopiedView={false} />);
+    expect(screen.queryByRole("button", { name: "Center H" })).not.toBeInTheDocument();
+
+    rerender(<CollageControls {...base} canZoomPhoto hasCopiedView={false} />);
+    expect(screen.getByRole("button", { name: "Center H" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Center V" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Copy View" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Paste View" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Center H" }));
+    fireEvent.click(screen.getByRole("button", { name: "Center V" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy View" }));
+    expect(onCenterPhoto).toHaveBeenNthCalledWith(1, "horizontal");
+    expect(onCenterPhoto).toHaveBeenNthCalledWith(2, "vertical");
+    expect(onCopyView).toHaveBeenCalledOnce();
+
+    rerender(<CollageControls {...base} canZoomPhoto hasCopiedView />);
+    expect(screen.getByRole("button", { name: "Paste View" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Paste View" }));
+    expect(onPasteView).toHaveBeenCalledOnce();
+
+    rerender(<CollageControls {...base} canZoomPhoto hasCopiedView isExporting />);
+    expect(screen.getByRole("button", { name: "Center H" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Paste View" })).toBeDisabled();
+  });
 });

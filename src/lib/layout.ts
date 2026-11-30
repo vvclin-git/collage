@@ -12,7 +12,19 @@ import { createId } from "./id";
 
 export const MIN_SPLIT_RATIO = 0.15;
 export const MAX_SPLIT_RATIO = 0.85;
+export const MIN_SPLIT_DRAG = 64;
 export const DEFAULT_EXPORT_SIZE = 2048;
+export const ASPECT_RATIO_PRESETS: readonly AspectRatioPreset[] = [
+  "1:1",
+  "4:5",
+  "5:4",
+  "3:4",
+  "4:3",
+  "16:9",
+  "9:16",
+];
+export const MIN_CUSTOM_ASPECT_RATIO = 0.1;
+export const MAX_CUSTOM_ASPECT_RATIO = 10;
 
 export type SplitHandle = {
   id: string;
@@ -38,10 +50,32 @@ export type EqualizeLeavesResult =
   | { ok: true; root: CollageNode; changedSplitIds: string[] }
   | { ok: false; reason: EqualizeFailureReason };
 
+export function getEqualizeFailureMessage(reason: EqualizeFailureReason): string {
+  switch (reason) {
+    case "insufficient-selection":
+      return "Select at least two cells to equalize.";
+    case "stale-leaf-ids":
+      return "The selection is out of date. Select the cells again.";
+    case "incompatible-topology":
+      return "These cells cannot be equalized on that axis with the current layout.";
+    case "ratio-limits":
+      return "These cells cannot be equalized without making another cell too small.";
+    case "numerical-failure":
+      return "The cells could not be equalized reliably. The layout was not changed.";
+  }
+}
+
 export type WeightedLinearLayoutFailureReason = "empty-weights" | "invalid-weight";
 export type WeightedLinearLayoutResult =
   | { ok: true; root: CollageNode; leafIds: string[] }
   | { ok: false; reason: WeightedLinearLayoutFailureReason };
+
+export type CollapseSplitResult = {
+  root: CollageNode;
+  retainedLeafId?: string;
+  removedLeafIds: string[];
+  removedSplitIds: string[];
+};
 
 export function createRootLeaf(): CollageNode {
   return { id: createId("leaf"), type: "leaf" };
@@ -106,11 +140,43 @@ export function insetRect(rect: Rect, inset: number): Rect {
   };
 }
 
+export function formatAspectValue(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
+
+export function parseCustomAspectRatio(
+  widthInput: string,
+  heightInput: string,
+): { ok: true; width: number; height: number } | { ok: false } {
+  const width = Number(widthInput);
+  const height = Number(heightInput);
+  const ratio = width / height;
+  if (
+    Number.isFinite(width) &&
+    Number.isFinite(height) &&
+    width > 0 &&
+    height > 0 &&
+    ratio >= MIN_CUSTOM_ASPECT_RATIO &&
+    ratio <= MAX_CUSTOM_ASPECT_RATIO
+  ) {
+    return { ok: true, width, height };
+  }
+  return { ok: false };
+}
+
 export function aspectRatioValue(aspectRatio: AspectRatio): number {
   if (aspectRatio.kind === "custom") {
     return aspectRatio.width / aspectRatio.height;
   }
   return presetAspectRatioValue(aspectRatio.value);
+}
+
+export function getCanonicalCanvasRect(aspectRatio: AspectRatio): Rect {
+  const ratio = aspectRatioValue(aspectRatio);
+  if (ratio >= 1) {
+    return { x: 0, y: 0, width: 1, height: 1 / ratio };
+  }
+  return { x: 0, y: 0, width: ratio, height: 1 };
 }
 
 function presetAspectRatioValue(aspectRatio: AspectRatioPreset): number {
@@ -376,6 +442,22 @@ export function findLeafRect(leafId: string, leafRects: LeafRect[]): Rect | unde
   return leafRects.find((leaf) => leaf.id === leafId)?.rect;
 }
 
+export function collectLeafIds(node: CollageNode): string[] {
+  if (node.type === "leaf") {
+    return [node.id];
+  }
+
+  return [...collectLeafIds(node.children[0]), ...collectLeafIds(node.children[1])];
+}
+
+export function collectSplitIds(node: CollageNode): string[] {
+  if (node.type === "leaf") {
+    return [];
+  }
+
+  return [node.id, ...collectSplitIds(node.children[0]), ...collectSplitIds(node.children[1])];
+}
+
 export function splitLeaf(
   node: CollageNode,
   leafId: string,
@@ -393,37 +475,69 @@ export function splitLeaf(
       direction,
       ratio: clampRatio(ratio),
       children: [
-        { id: createId("leaf"), type: "leaf" },
+        node,
         { id: createId("leaf"), type: "leaf" },
       ],
     };
   }
 
-  return {
-    ...node,
-    children: [
-      splitLeaf(node.children[0], leafId, direction, ratio),
-      splitLeaf(node.children[1], leafId, direction, ratio),
-    ],
-  };
-}
-
-export function removeSplit(node: CollageNode, splitId: string): CollageNode {
-  if (node.type === "leaf") {
+  const left = splitLeaf(node.children[0], leafId, direction, ratio);
+  const right = splitLeaf(node.children[1], leafId, direction, ratio);
+  if (left === node.children[0] && right === node.children[1]) {
     return node;
   }
 
-  if (node.id === splitId) {
-    return createRootLeaf();
-  }
-
   return {
     ...node,
-    children: [
-      removeSplit(node.children[0], splitId),
-      removeSplit(node.children[1], splitId),
-    ],
+    children: [left, right],
   };
+}
+
+export function collapseSplit(
+  node: CollageNode,
+  splitId: string,
+  occupiedLeafIds: ReadonlySet<string> = new Set(),
+): CollapseSplitResult {
+  if (node.type === "leaf") {
+    return { root: node, removedLeafIds: [], removedSplitIds: [] };
+  }
+
+  if (node.id === splitId) {
+    const subtreeLeafIds = collectLeafIds(node);
+    const retainedLeafId = subtreeLeafIds.find((id) => occupiedLeafIds.has(id)) ?? subtreeLeafIds[0]!;
+    return {
+      root: { id: retainedLeafId, type: "leaf" },
+      retainedLeafId,
+      removedLeafIds: subtreeLeafIds.filter((id) => id !== retainedLeafId),
+      removedSplitIds: collectSplitIds(node),
+    };
+  }
+
+  const left = collapseSplit(node.children[0], splitId, occupiedLeafIds);
+  if (left.retainedLeafId !== undefined) {
+    return {
+      root: { ...node, children: [left.root, node.children[1]] },
+      retainedLeafId: left.retainedLeafId,
+      removedLeafIds: left.removedLeafIds,
+      removedSplitIds: left.removedSplitIds,
+    };
+  }
+
+  const right = collapseSplit(node.children[1], splitId, occupiedLeafIds);
+  if (right.retainedLeafId !== undefined) {
+    return {
+      root: { ...node, children: [node.children[0], right.root] },
+      retainedLeafId: right.retainedLeafId,
+      removedLeafIds: right.removedLeafIds,
+      removedSplitIds: right.removedSplitIds,
+    };
+  }
+
+  return { root: node, removedLeafIds: [], removedSplitIds: [] };
+}
+
+export function removeSplit(node: CollageNode, splitId: string): CollageNode {
+  return collapseSplit(node, splitId).root;
 }
 
 export function updateSplitRatio(
@@ -559,4 +673,35 @@ export function getSplitHandles(node: CollageNode, rect: Rect): SplitHandle[] {
     ...getSplitHandles(node.children[0], aRect),
     ...getSplitHandles(node.children[1], bRect),
   ];
+}
+
+export function clampSplitHandlePosition(handle: SplitHandle, position: Point): Point {
+  if (handle.direction === "vertical") {
+    const minX = handle.parentRect.x + handle.parentRect.width * MIN_SPLIT_RATIO - handle.lineRect.width / 2;
+    const maxX = handle.parentRect.x + handle.parentRect.width * MAX_SPLIT_RATIO - handle.lineRect.width / 2;
+    return {
+      x: Math.min(maxX, Math.max(minX, position.x)),
+      y: handle.lineRect.y,
+    };
+  }
+
+  const minY = handle.parentRect.y + handle.parentRect.height * MIN_SPLIT_RATIO - handle.lineRect.height / 2;
+  const maxY = handle.parentRect.y + handle.parentRect.height * MAX_SPLIT_RATIO - handle.lineRect.height / 2;
+  return {
+    x: handle.lineRect.x,
+    y: Math.min(maxY, Math.max(minY, position.y)),
+  };
+}
+
+export function getSplitHandleRatio(handle: SplitHandle, position: Point): number {
+  const rawRatio =
+    handle.direction === "vertical"
+      ? (position.x + handle.lineRect.width / 2 - handle.parentRect.x) / handle.parentRect.width
+      : (position.y + handle.lineRect.height / 2 - handle.parentRect.y) / handle.parentRect.height;
+
+  if (!Number.isFinite(rawRatio)) {
+    return handle.ratio;
+  }
+
+  return clampRatio(rawRatio);
 }

@@ -20,22 +20,22 @@ Photo Collage is a browser-based editor for creating custom photo collages and e
    - **Vertical** places the photos top to bottom.
    - **Manual** lets you choose the canvas aspect before drawing your own layout.
 3. **Fine-tune the result.** Select a cell and choose a tray photo, or drag a photo into the cell. Drag a placed photo to pan it; use pinch zoom or the zoom control to scale it.
-4. **Adjust the structure when needed.** In a Manual layout, drag in an empty cell to create a divider. Select cells to equalize widths or heights when applicable. In the collage editor, use **Adjust Layout** to move existing dividers without changing the stored photo transforms.
+4. **Adjust the structure when needed.** In a Manual layout or in the collage editor's **Adjust Layout** mode, swipe across any cell to split it, drag dividers to resize, select a divider to delete it, select cells to equalize widths or heights, adjust gap/padding, or change the canvas aspect ratio without losing your placed photos.
 5. **Export.** Select **Export PNG** to download the finished collage.
 
 ## Layout and editing notes
 
-Generated Horizontal and Vertical layouts automatically size cells from the aspect ratios of the imported photos and place those photos in import order. Rebuilding with any layout option replaces the current layout adjustments.
+Generated Horizontal and Vertical layouts automatically size cells from the aspect ratios of the imported photos and place those photos in import order. Both generated and Manual layouts remain fully editable in **Adjust Layout** mode. Rebuilding with any layout option replaces the current layout adjustments.
 
 Manual layouts begin with one empty canvas. Choose one of these presets—1:1, 4:5, 5:4, 3:4, 4:3, 16:9, or 9:16—or provide a valid custom width-to-height ratio. Create, resize, or delete dividers before selecting **Next** to continue to the collage editor.
 
-In **Photo Editing** mode, you can place, pan, and zoom photos. In **Adjust Layout** mode, photo placement and pan/zoom controls are disabled so divider gestures take precedence. Changing a divider preserves the photo scale and offset; exposed space remains visible until you adjust that photo again.
+In **Photo Editing** mode, you can place, pan, and zoom photos (double-click a placed photo to cover-fit it to its current cell). When a placed photo cell is selected, use **Center H** / **Center V** to center the photo horizontally or vertically at its current zoom level, and **Copy View** / **Paste View** to reuse the zoom and cell-relative offset across other cells. In **Adjust Layout** mode, photo selection, placement, drag, pan, and zoom controls are disabled so layout gestures take precedence. Splitting an occupied cell keeps its photo in the first (top/left) child and leaves the second child empty; deleting a divider retains the first assigned photo in visual order (left before right, top before bottom) while keeping displaced photos available in the tray.
 
-Use the **Padding/Gap** control in the collage editor to tune spacing. Spacing changes preserve each photo's zoom and clamp its offset to the resized cell.
+Layout, spacing, and canvas-aspect changes preserve each photo's canvas-relative size and focal position instead of cover-refitting automatically, so intentional blank areas remain visible and match between preview and PNG export.
 
 ## Photos, reset, and privacy
 
-Imported photos are held as browser object URLs for the current session only. They are never uploaded or processed remotely. Removing an imported photo, adding more photos, or clearing the project invalidates the current layout and placements so a new layout can be generated safely. **Clear All** returns the app to its start screen and releases the local photo resources.
+Imported photos are held as browser object URLs for the current session only. They are never uploaded or processed remotely. Adding more photos keeps your current layout and placements intact so you can place them right away; removing an imported photo clears only cells using that photo and releases its local object URL while keeping the rest of your collage intact. **Clear All** returns the app to its start screen and releases all local photo resources.
 
 ## Run locally
 

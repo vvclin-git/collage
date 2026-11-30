@@ -4,19 +4,32 @@ import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } fro
 import { CollageControls, type CollageInteractionMode } from "./Toolbar";
 import { PhotoTray } from "./PhotoTray";
 import { LayoutOptionCard } from "./LayoutOptionCard";
+import { SplitHandles } from "./SplitHandles";
 import { useElementSize, useLoadedImage } from "../hooks/useElementSize";
+import { useLayoutStageGestures } from "../hooks/useLayoutStageGestures";
 import { exportCollage } from "../lib/export";
 import {
   fitAspectRect,
+  getEqualizeFailureMessage,
   getPreviewSpacingScale,
   getRenderableLeafRects,
   getSplitHandles,
   hitTestLeaf,
   insetRect,
 } from "../lib/layout";
-import { clampOffset, getCoverTransform, getTrayPhotos, zoomPlacement } from "../lib/photos";
+import {
+  applyCopiedPlacementView,
+  centerPlacementAxis,
+  clampImageRectPosition,
+  copyPlacementView,
+  createCoverPlacement,
+  getPlacedImageRect,
+  getTrayPhotos,
+  panPlacement,
+  zoomPlacement,
+} from "../lib/photos";
 import { snapshotAppState, useCollageStore } from "../store/useCollageStore";
-import type { LeafRect, PhotoAsset, Point } from "../types";
+import type { LeafRect, PhotoAsset, Point, Rect as GeometryRect } from "../types";
 
 type CollageEditorProps = {
   onImportFiles: (files: FileList) => void;
@@ -24,12 +37,21 @@ type CollageEditorProps = {
 
 type PlacedImageProps = {
   cell: LeafRect;
+  canvasRect: GeometryRect;
   photo: PhotoAsset;
   isInteractionDisabled: boolean;
   isSelected: boolean;
+  isLayoutSelected: boolean;
 };
 
-function PlacedImage({ cell, photo, isInteractionDisabled, isSelected }: PlacedImageProps) {
+function PlacedImage({
+  cell,
+  canvasRect,
+  photo,
+  isInteractionDisabled,
+  isSelected,
+  isLayoutSelected,
+}: PlacedImageProps) {
   const image = useLoadedImage(photo.src);
   const placement = useCollageStore((state) => state.placements[cell.id]);
   const selectCell = useCollageStore((state) => state.selectCell);
@@ -39,11 +61,7 @@ function PlacedImage({ cell, photo, isInteractionDisabled, isSelected }: PlacedI
     return null;
   }
 
-  const cover = getCoverTransform(photo, cell.rect);
-  const width = cover.width * placement.scale;
-  const height = cover.height * placement.scale;
-  const x = cell.rect.x + (cell.rect.width - width) / 2 + placement.offsetX;
-  const y = cell.rect.y + (cell.rect.height - height) / 2 + placement.offsetY;
+  const imageRect = getPlacedImageRect(placement, photo, canvasRect);
 
   return (
     <Group
@@ -54,11 +72,13 @@ function PlacedImage({ cell, photo, isInteractionDisabled, isSelected }: PlacedI
     >
       <Image
         image={image}
-        x={x}
-        y={y}
-        width={width}
-        height={height}
+        x={imageRect.x}
+        y={imageRect.y}
+        width={imageRect.width}
+        height={imageRect.height}
         draggable={!isInteractionDisabled}
+        listening={!isInteractionDisabled}
+        dragBoundFunc={(pos) => clampImageRectPosition(pos, imageRect, cell.rect)}
         onPointerDown={(event) => {
           if (isInteractionDisabled) {
             return;
@@ -73,27 +93,34 @@ function PlacedImage({ cell, photo, isInteractionDisabled, isSelected }: PlacedI
           }
 
           event.cancelBubble = true;
-          updatePlacement(cell.id, {
-            photoId: photo.id,
-            scale: 1,
-            offsetX: 0,
-            offsetY: 0,
-          });
+          updatePlacement(cell.id, createCoverPlacement(photo, cell.rect, canvasRect));
         }}
         onDragMove={(event) => {
           if (isInteractionDisabled) {
             return;
           }
 
-          const nextX = event.target.x();
-          const nextY = event.target.y();
-          const nextOffsetX = nextX - (cell.rect.x + (cell.rect.width - width) / 2);
-          const nextOffsetY = nextY - (cell.rect.y + (cell.rect.height - height) / 2);
-          const offset = clampOffset(nextOffsetX, nextOffsetY, photo, cell.rect, placement.scale);
-          updatePlacement(cell.id, { ...placement, ...offset });
+          updatePlacement(
+            cell.id,
+            panPlacement(
+              placement,
+              event.target.x(),
+              event.target.y(),
+              photo,
+              cell.rect,
+              canvasRect,
+            ),
+          );
         }}
       />
-      {isSelected ? (
+      {isLayoutSelected ? (
+        <Rect
+          {...cell.rect}
+          listening={false}
+          stroke="#1b6ca8"
+          strokeWidth={4}
+        />
+      ) : isSelected ? (
         <Rect
           {...cell.rect}
           listening={false}
@@ -112,7 +139,18 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
   const photos = useCollageStore((state) => state.photos);
   const placements = useCollageStore((state) => state.placements);
   const selectedCellId = useCollageStore((state) => state.selectedCellId);
+  const selectedSplitId = useCollageStore((state) => state.selectedSplitId);
+  const selectedLayoutLeafIds = useCollageStore((state) => state.selectedLayoutLeafIds);
+  const copiedPhotoView = useCollageStore((state) => state.copiedPhotoView);
   const selectCell = useCollageStore((state) => state.selectCell);
+  const selectSplit = useCollageStore((state) => state.selectSplit);
+  const toggleLayoutLeafSelection = useCollageStore((state) => state.toggleLayoutLeafSelection);
+  const clearLayoutSelections = useCollageStore((state) => state.clearLayoutSelections);
+  const splitLeaf = useCollageStore((state) => state.splitLeaf);
+  const deleteSelectedSplit = useCollageStore((state) => state.deleteSelectedSplit);
+  const equalizeSelectedLeaves = useCollageStore((state) => state.equalizeSelectedLeaves);
+  const resetLayout = useCollageStore((state) => state.resetLayout);
+  const setAspectRatio = useCollageStore((state) => state.setAspectRatio);
   const placePhoto = useCollageStore((state) => state.placePhoto);
   const removePhotoAsset = useCollageStore((state) => state.removePhotoAsset);
   const clearAllAndReset = useCollageStore((state) => state.clearAllAndReset);
@@ -120,6 +158,7 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
   const openManualAspect = useCollageStore((state) => state.openManualAspect);
   const setSpacing = useCollageStore((state) => state.setSpacing);
   const updatePlacement = useCollageStore((state) => state.updatePlacement);
+  const setCopiedPhotoView = useCollageStore((state) => state.setCopiedPhotoView);
   const updateSplitRatio = useCollageStore((state) => state.updateSplitRatio);
   const [isExporting, setIsExporting] = useState(false);
   const [interactionMode, setInteractionMode] = useState<CollageInteractionMode>("photo");
@@ -158,6 +197,14 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
   const selectedPlacement = selectedCellId ? placements[selectedCellId] : undefined;
   const isAdjustMode = interactionMode === "adjust";
 
+  const layoutGestures = useLayoutStageGestures({
+    enabled: isAdjustMode,
+    leafRects,
+    onSelectSplit: selectSplit,
+    onToggleLeafSelection: toggleLayoutLeafSelection,
+    onSplitLeaf: splitLeaf,
+  });
+
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
     if (isAdjustMode) {
       return;
@@ -192,7 +239,62 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
       return;
     }
 
-    updatePlacement(cellId, zoomPlacement(placement, photo, cell.rect, scale));
+    updatePlacement(cellId, zoomPlacement(placement, photo, cell.rect, canvasRect, scale));
+  };
+
+  const centerSelectedCell = (axis: "horizontal" | "vertical") => {
+    if (isAdjustMode || !selectedCellId) {
+      return;
+    }
+
+    const placement = placements[selectedCellId];
+    const cell = leafRects.find((leaf) => leaf.id === selectedCellId);
+    if (!placement || !cell) {
+      return;
+    }
+
+    updatePlacement(selectedCellId, centerPlacementAxis(placement, axis, cell.rect, canvasRect));
+  };
+
+  const copySelectedCellView = () => {
+    if (isAdjustMode || !selectedCellId) {
+      return;
+    }
+
+    const placement = placements[selectedCellId];
+    if (!placement) {
+      return;
+    }
+
+    const photo = photosById.get(placement.photoId);
+    const cell = leafRects.find((leaf) => leaf.id === selectedCellId);
+    if (!photo || !cell) {
+      return;
+    }
+
+    setCopiedPhotoView(copyPlacementView(placement, photo, cell.rect, canvasRect));
+  };
+
+  const pasteSelectedCellView = () => {
+    if (isAdjustMode || !selectedCellId || !copiedPhotoView) {
+      return;
+    }
+
+    const placement = placements[selectedCellId];
+    if (!placement) {
+      return;
+    }
+
+    const photo = photosById.get(placement.photoId);
+    const cell = leafRects.find((leaf) => leaf.id === selectedCellId);
+    if (!photo || !cell) {
+      return;
+    }
+
+    updatePlacement(
+      selectedCellId,
+      applyCopiedPlacementView(copiedPhotoView, photo, cell.rect, canvasRect),
+    );
   };
 
   const updatePinchZoom = () => {
@@ -224,7 +326,7 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
   };
 
   const onHostPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch") {
+    if (isAdjustMode || event.pointerType !== "touch") {
       return;
     }
 
@@ -234,7 +336,7 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
   };
 
   const onHostPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch" || !activePointersRef.current.has(event.pointerId)) {
+    if (isAdjustMode || event.pointerType !== "touch" || !activePointersRef.current.has(event.pointerId)) {
       return;
     }
 
@@ -261,12 +363,14 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
           ref={ref}
           className="stage-host"
           data-testid="collage-stage"
+          onMouseDown={(event) => event.preventDefault()}
+          onDragStart={(event) => event.preventDefault()}
           onPointerDown={onHostPointerDown}
           onPointerMove={onHostPointerMove}
           onPointerCancel={onHostPointerEnd}
           onPointerUp={onHostPointerEnd}
           onDragOver={(event) => {
-            if (event.dataTransfer.types.includes("application/x-photo-id")) {
+            if (!isAdjustMode && event.dataTransfer.types.includes("application/x-photo-id")) {
               event.preventDefault();
             }
           }}
@@ -277,6 +381,7 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
             height={stageRect.height}
             onPointerDown={(event) => {
               if (isAdjustMode) {
+                layoutGestures.onPointerDown(event);
                 return;
               }
 
@@ -292,89 +397,50 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
 
               selectCell(hitTestLeaf(point, leafRects));
             }}
+            onPointerUp={(event) => {
+              if (isAdjustMode) {
+                layoutGestures.onPointerUp(event);
+              }
+            }}
           >
             <Layer>
               <Rect {...canvasRect} fill="#f4efe6" stroke="#d8cfc0" strokeWidth={2} />
               {leafRects.map((leaf) => {
                 const placement = placements[leaf.id];
                 const photo = placement ? photosById.get(placement.photoId) : undefined;
+                const isLayoutSelected = isAdjustMode && selectedLayoutLeafIds.includes(leaf.id);
+                const isPhotoSelected = !isAdjustMode && leaf.id === selectedCellId;
 
                 return (
                   <Group key={leaf.id}>
                     <Rect
                       {...leaf.rect}
                       fill="#fffaf1"
-                      stroke={leaf.id === selectedCellId ? "#1b6ca8" : "#b8ad9b"}
-                      strokeWidth={leaf.id === selectedCellId ? 3 : 1}
+                      stroke={isLayoutSelected || isPhotoSelected ? "#1b6ca8" : "#b8ad9b"}
+                      strokeWidth={isLayoutSelected ? 4 : isPhotoSelected ? 3 : 1}
                       cornerRadius={3}
                     />
                     {photo ? (
                       <PlacedImage
                         cell={leaf}
+                        canvasRect={canvasRect}
                         photo={photo}
                         isInteractionDisabled={isAdjustMode}
-                        isSelected={leaf.id === selectedCellId}
+                        isSelected={isPhotoSelected}
+                        isLayoutSelected={isLayoutSelected}
                       />
                     ) : null}
                   </Group>
                 );
               })}
-              {isAdjustMode
-                ? splitHandles.map((handle) => (
-                    <Rect
-                      key={handle.id}
-                      {...handle.lineRect}
-                      fill="#1b6ca8"
-                      opacity={0.85}
-                      draggable
-                      dragBoundFunc={(pos) => {
-                        if (handle.direction === "vertical") {
-                          return {
-                            x: Math.min(
-                              handle.parentRect.x +
-                                handle.parentRect.width * 0.85 -
-                                handle.lineRect.width / 2,
-                              Math.max(
-                                handle.parentRect.x +
-                                  handle.parentRect.width * 0.15 -
-                                  handle.lineRect.width / 2,
-                                pos.x,
-                              ),
-                            ),
-                            y: handle.lineRect.y,
-                          };
-                        }
-
-                        return {
-                          x: handle.lineRect.x,
-                          y: Math.min(
-                            handle.parentRect.y +
-                              handle.parentRect.height * 0.85 -
-                              handle.lineRect.height / 2,
-                            Math.max(
-                              handle.parentRect.y +
-                                handle.parentRect.height * 0.15 -
-                                handle.lineRect.height / 2,
-                              pos.y,
-                            ),
-                          ),
-                        };
-                      }}
-                      onPointerDown={(event) => {
-                        event.cancelBubble = true;
-                      }}
-                      onDragMove={(event) => {
-                        const ratio =
-                          handle.direction === "vertical"
-                            ? (event.target.x() + handle.lineRect.width / 2 - handle.parentRect.x) /
-                              handle.parentRect.width
-                            : (event.target.y() + handle.lineRect.height / 2 - handle.parentRect.y) /
-                              handle.parentRect.height;
-                        updateSplitRatio(handle.id, ratio);
-                      }}
-                    />
-                  ))
-                : null}
+              {isAdjustMode ? (
+                <SplitHandles
+                  handles={splitHandles}
+                  selectedSplitId={selectedSplitId}
+                  onSelectSplit={selectSplit}
+                  onResizeSplit={updateSplitRatio}
+                />
+              ) : null}
             </Layer>
           </Stage>
         </div>
@@ -407,7 +473,7 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
         }}
         onImportFiles={onImportFiles}
         onPickPhoto={(photoId) => {
-          if (selectedCellId) {
+          if (!isAdjustMode && selectedCellId) {
             placePhoto(selectedCellId, photoId);
           }
         }}
@@ -415,22 +481,54 @@ export function CollageEditor({ onImportFiles }: CollageEditorProps) {
 
       <CollageControls
         canZoomPhoto={Boolean(selectedCellId && selectedPlacement) && !isAdjustMode}
+        hasCopiedView={Boolean(copiedPhotoView)}
         interactionMode={interactionMode}
         isExporting={isExporting}
         gap={layout.gap}
         padding={layout.padding}
+        aspectRatio={layout.aspectRatio}
+        canDeleteSplit={Boolean(selectedSplitId)}
+        selectedCellCount={selectedLayoutLeafIds.length}
         zoomScale={selectedPlacement?.scale ?? 1}
         onImportFiles={onImportFiles}
         onToggleInteractionMode={() => {
           pinchRef.current = undefined;
-          setInteractionMode((mode) => (mode === "photo" ? "adjust" : "photo"));
+          activePointersRef.current.clear();
+          layoutGestures.resetGesture();
+          if (interactionMode === "photo") {
+            selectCell(undefined);
+            setInteractionMode("adjust");
+          } else {
+            clearLayoutSelections();
+            setInteractionMode("photo");
+          }
         }}
         onZoomChange={(scale) => {
           if (selectedCellId) {
             setSelectedCellZoom(selectedCellId, scale);
           }
         }}
-        onSpacingChange={(gap, padding) => setSpacing(gap, padding, canvasRect)}
+        onCenterPhoto={centerSelectedCell}
+        onCopyView={copySelectedCellView}
+        onPasteView={pasteSelectedCellView}
+        onSpacingChange={(gap, padding) => setSpacing(gap, padding)}
+        onAspectRatioChange={setAspectRatio}
+        onDeleteSplit={deleteSelectedSplit}
+        onEqualize={(axis) => {
+          const result = equalizeSelectedLeaves(axis);
+          if (!result.ok) {
+            window.alert(getEqualizeFailureMessage(result.reason));
+          }
+        }}
+        onResetLayout={() => {
+          const hasPlacedPhotos = Object.values(placements).some(Boolean);
+          const message = hasPlacedPhotos
+            ? "Reset the layout to one empty cell? Placed photos will remain available in the tray."
+            : "Reset the layout to one empty cell?";
+          if (window.confirm(message)) {
+            resetLayout();
+          }
+        }}
         onExport={() => {
           setIsExporting(true);
           exportCollage(snapshotAppState())

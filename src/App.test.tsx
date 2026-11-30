@@ -31,6 +31,10 @@ describe("App workflow", () => {
   it("routes solely from workflowStep", () => {
     const { rerender } = render(<App />);
     expect(screen.getByRole("button", { name: "Import photos" })).toBeInTheDocument();
+    useCollageStore.setState({ workflowStep: "manual-aspect" });
+    rerender(<App />);
+    expect(screen.getByRole("heading", { name: "Canvas Aspect Ratio" })).toBeInTheDocument();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
     useCollageStore.setState({ workflowStep: "manual-layout" });
     rerender(<App />);
     expect(screen.getByText("Manual editor")).toBeInTheDocument();
@@ -55,7 +59,7 @@ describe("App workflow", () => {
   });
 
   it("does not mutate workflow state when every file fails", async () => {
-    useCollageStore.setState({ workflowStep: "edit-collage", photos: [photo], placements: { root: { photoId: photo.id, scale: 1, offsetX: 0, offsetY: 0 } } });
+    useCollageStore.setState({ workflowStep: "edit-collage", photos: [photo], placements: { root: { photoId: photo.id, centerX: 0.5, centerY: 0.5, baseWidth: 1, scale: 1 } } });
     mockedCreatePhotoAssets.mockResolvedValue({
       assets: [],
       rejections: [{ file: new File(["bad"], "broken.png", { type: "image/png" }), reason: "decode-failed" }],

@@ -29,7 +29,7 @@ describe("LayoutEditor workflow actions", () => {
   });
 
   it("finishes manual layout without clearing existing placements", () => {
-    const placement = { photoId: "photo-a", scale: 1, offsetX: 0, offsetY: 0 };
+    const placement = { photoId: "photo-a", centerX: 0.5, centerY: 0.5, baseWidth: 1, scale: 1 };
     useCollageStore.setState({ placements: { cell: placement } });
 
     render(<LayoutEditor />);

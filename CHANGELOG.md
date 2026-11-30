@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Added **Center H** and **Center V** buttons in Photo Editing mode to center the selected photo horizontally or vertically while preserving its current zoom level.
+- Added **Copy View** and **Paste View** buttons in Photo Editing mode to copy a cell's zoom level and cell-relative pan offset and apply it across other photo cells.
+- Allowed full layout editing in the collage editor's **Adjust Layout** mode for Horizontal, Vertical, and Manual layouts: swipe-splitting occupied or empty cells, divider selection and dragging, divider deletion, selected-cell width/height equalization, layout reset confirmation, gap/padding, and preset/custom canvas aspect ratio controls.
+- Preserved leaf IDs and photo transforms when splitting cells (retaining the original photo in the first/top-left child) and deterministically collapsed subtrees on divider deletion (retaining the first assigned photo in visual order while keeping displaced photos in the tray).
+- Replaced preview-pixel photo offsets with canonical canvas-normalized image frames (`centerX`, `centerY`, `baseWidth`, `scale`) shared by preview and PNG export, fixing preview/export drift, non-default export spacing scale, and distortion on canvas aspect-ratio changes while allowing intentional blank cell backgrounds.
+- Preserved the active collage layout and unaffected placements when importing additional photos or removing an individual photo.
+- Extracted shared split-handle, layout-gesture, and aspect-ratio controls and fixed a nested `<main>` landmark in the manual aspect step.
+
 ## 0.3.0
 
 - Reworked the app into a photo-first workflow: import photos, choose a generated or Manual layout, then fine-tune the collage.

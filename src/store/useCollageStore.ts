@@ -2,28 +2,32 @@ import { create } from "zustand";
 import type {
   AutoLayoutKind,
   AspectRatio,
+  CopiedPhotoView,
   LayoutState,
   ManualAspectOrigin,
   PhotoAsset,
   PhotoPlacement,
-  Rect,
   SplitDirection,
   WorkflowStep,
 } from "../types";
 import {
+  collapseSplit,
+  collectLeafIds,
   createRootLeaf,
   createWeightedLinearLayout,
+  DEFAULT_EXPORT_SIZE,
   equalizeSelectedLeaves as solveEqualizeSelectedLeaves,
   type EqualizeAxis,
   type EqualizeLeavesResult,
-  getPreviewSpacingScale,
-  getRenderableLeafRects,
   equalizeSplitChildren,
-  removeSplit,
+  getCanonicalCanvasRect,
+  getRenderableLeafRects,
+  MAX_CUSTOM_ASPECT_RATIO,
+  MIN_CUSTOM_ASPECT_RATIO,
   splitLeaf,
   updateSplitRatio,
 } from "../lib/layout";
-import { clampOffset } from "../lib/photos";
+import { createCoverPlacement } from "../lib/photos";
 
 export type CollageStore = {
   workflowStep: WorkflowStep;
@@ -34,9 +38,10 @@ export type CollageStore = {
   selectedSplitId?: string;
   selectedCellId?: string;
   selectedLayoutLeafIds: string[];
+  copiedPhotoView?: CopiedPhotoView;
   setGap: (gap: number) => void;
   setPadding: (padding: number) => void;
-  setSpacing: (gap: number, padding: number, canvasRect: Rect) => void;
+  setSpacing: (gap: number, padding: number) => void;
   setAspectRatio: (aspectRatio: AspectRatio) => void;
   splitLeaf: (leafId: string, direction: SplitDirection, ratio: number) => void;
   updateSplitRatio: (splitId: string, ratio: number) => void;
@@ -45,6 +50,7 @@ export type CollageStore = {
   equalizeSelectedSplit: () => void;
   toggleLayoutLeafSelection: (leafId: string) => void;
   clearLayoutLeafSelection: () => void;
+  clearLayoutSelections: () => void;
   equalizeSelectedLeaves: (axis: EqualizeAxis) => EqualizeLeavesResult;
   resetLayout: () => void;
   importPhotoAssets: (photos: PhotoAsset[]) => void;
@@ -61,6 +67,7 @@ export type CollageStore = {
   placePhoto: (cellId: string, photoId: string) => void;
   removePlacement: (cellId: string) => void;
   updatePlacement: (cellId: string, placement: PhotoPlacement) => void;
+  setCopiedPhotoView: (view?: CopiedPhotoView) => void;
 };
 
 function initialLayout(): LayoutState {
@@ -72,24 +79,25 @@ function initialLayout(): LayoutState {
   };
 }
 
-function reclampPlacements(
+function createInitialPlacement(
   layout: LayoutState,
-  photos: PhotoAsset[],
-  placements: Record<string, PhotoPlacement | undefined>,
-  canvasRect: Rect,
-): Record<string, PhotoPlacement | undefined> {
-  const rects = new Map(
-    getRenderableLeafRects(layout, canvasRect, getPreviewSpacingScale(canvasRect, layout.aspectRatio))
-      .map(({ id, rect }) => [id, rect]),
+  photo: PhotoAsset | undefined,
+  cellId: string,
+  photoId: string,
+): PhotoPlacement {
+  if (!photo) {
+    return { photoId, centerX: 0.5, centerY: 0.5, baseWidth: 1, scale: 1 };
+  }
+
+  const canonicalCanvas = getCanonicalCanvasRect(layout.aspectRatio);
+  const leaf = getRenderableLeafRects(layout, canonicalCanvas, 1 / DEFAULT_EXPORT_SIZE).find(
+    (item) => item.id === cellId,
   );
-  const photoMap = new Map(photos.map((photo) => [photo.id, photo]));
-  return Object.fromEntries(Object.entries(placements).map(([cellId, placement]) => {
-    if (!placement) return [cellId, placement];
-    const photo = photoMap.get(placement.photoId);
-    const rect = rects.get(cellId);
-    if (!photo || !rect) return [cellId, placement];
-    return [cellId, { ...placement, ...clampOffset(placement.offsetX, placement.offsetY, photo, rect, placement.scale) }];
-  }));
+  if (!leaf) {
+    return { photoId, centerX: 0.5, centerY: 0.5, baseWidth: 1, scale: 1 };
+  }
+
+  return createCoverPlacement(photo, leaf.rect, canonicalCanvas);
 }
 
 export const useCollageStore = create<CollageStore>((set) => ({
@@ -99,6 +107,7 @@ export const useCollageStore = create<CollageStore>((set) => ({
   photos: [],
   placements: {},
   selectedLayoutLeafIds: [],
+  copiedPhotoView: undefined,
   setGap: (gap) =>
     set((state) => ({
       layout: { ...state.layout, gap },
@@ -107,24 +116,34 @@ export const useCollageStore = create<CollageStore>((set) => ({
     set((state) => ({
       layout: { ...state.layout, padding },
     })),
-  setSpacing: (gap, padding, canvasRect) =>
-    set((state) => {
-      const layout = { ...state.layout, gap, padding };
-      return { layout, placements: reclampPlacements(layout, state.photos, state.placements, canvasRect) };
-    }),
+  setSpacing: (gap, padding) =>
+    set((state) => ({
+      layout: { ...state.layout, gap, padding },
+    })),
   setAspectRatio: (aspectRatio) =>
     set((state) => ({
       layout: { ...state.layout, aspectRatio },
     })),
   splitLeaf: (leafId, direction, ratio) =>
-    set((state) => ({
-      layout: {
-        ...state.layout,
-        root: splitLeaf(state.layout.root, leafId, direction, ratio),
-      },
-      selectedSplitId: undefined,
-      selectedLayoutLeafIds: [],
-    })),
+    set((state) => {
+      const nextRoot = splitLeaf(state.layout.root, leafId, direction, ratio);
+      if (nextRoot === state.layout.root) {
+        return state;
+      }
+
+      const validLeafIds = new Set(collectLeafIds(nextRoot));
+      return {
+        layout: {
+          ...state.layout,
+          root: nextRoot,
+        },
+        selectedSplitId: undefined,
+        selectedCellId: state.selectedCellId && validLeafIds.has(state.selectedCellId)
+          ? state.selectedCellId
+          : undefined,
+        selectedLayoutLeafIds: [],
+      };
+    }),
   updateSplitRatio: (splitId, ratio) =>
     set((state) => ({
       layout: {
@@ -143,13 +162,37 @@ export const useCollageStore = create<CollageStore>((set) => ({
         return state;
       }
 
+      const occupiedLeafIds = new Set(
+        Object.entries(state.placements)
+          .filter(([, placement]) => Boolean(placement))
+          .map(([cellId]) => cellId),
+      );
+      const collapsed = collapseSplit(state.layout.root, state.selectedSplitId, occupiedLeafIds);
+      if (collapsed.retainedLeafId === undefined) {
+        return {
+          selectedSplitId: undefined,
+        };
+      }
+
+      const removedLeafIdSet = new Set(collapsed.removedLeafIds);
+      const placements = Object.fromEntries(
+        Object.entries(state.placements).filter(
+          ([cellId, placement]) => placement !== undefined && !removedLeafIdSet.has(cellId),
+        ),
+      );
+      const validLeafIds = new Set(collectLeafIds(collapsed.root));
+
       return {
         layout: {
           ...state.layout,
-          root: removeSplit(state.layout.root, state.selectedSplitId),
+          root: collapsed.root,
         },
+        placements,
         selectedSplitId: undefined,
-        selectedLayoutLeafIds: [],
+        selectedCellId: state.selectedCellId && validLeafIds.has(state.selectedCellId)
+          ? state.selectedCellId
+          : undefined,
+        selectedLayoutLeafIds: state.selectedLayoutLeafIds.filter((id) => validLeafIds.has(id)),
       };
     }),
   equalizeSelectedSplit: () =>
@@ -167,11 +210,13 @@ export const useCollageStore = create<CollageStore>((set) => ({
     }),
   toggleLayoutLeafSelection: (leafId) => set((state) => ({
     selectedSplitId: undefined,
+    selectedCellId: undefined,
     selectedLayoutLeafIds: state.selectedLayoutLeafIds.includes(leafId)
       ? state.selectedLayoutLeafIds.filter((id) => id !== leafId)
       : [...state.selectedLayoutLeafIds, leafId],
   })),
   clearLayoutLeafSelection: () => set({ selectedLayoutLeafIds: [] }),
+  clearLayoutSelections: () => set({ selectedSplitId: undefined, selectedLayoutLeafIds: [] }),
   equalizeSelectedLeaves: (axis) => {
     const state = useCollageStore.getState();
     const result = solveEqualizeSelectedLeaves(state.layout.root, new Set(state.selectedLayoutLeafIds), axis);
@@ -192,15 +237,16 @@ export const useCollageStore = create<CollageStore>((set) => ({
   importPhotoAssets: (photos) =>
     set((state) => {
       if (photos.length === 0) return state;
+      const nextPhotos = [...state.photos, ...photos];
+      if (state.workflowStep === "start") {
+        return {
+          photos: nextPhotos,
+          workflowStep: "choose-layout",
+          manualAspectOrigin: undefined,
+        };
+      }
       return {
-        photos: [...state.photos, ...photos],
-        layout: { ...state.layout, root: createRootLeaf() },
-        placements: {},
-        selectedSplitId: undefined,
-        selectedCellId: undefined,
-        selectedLayoutLeafIds: [],
-        workflowStep: "choose-layout",
-        manualAspectOrigin: undefined,
+        photos: nextPhotos,
       };
     }),
   removePhotoAsset: (photoId) =>
@@ -215,15 +261,15 @@ export const useCollageStore = create<CollageStore>((set) => ({
         if (!retainedSources.has(src)) URL.revokeObjectURL(src);
       }
 
+      const placements = Object.fromEntries(
+        Object.entries(state.placements).filter(
+          ([, placement]) => placement !== undefined && placement.photoId !== photoId,
+        ),
+      );
+
       return {
         photos,
-        layout: { ...state.layout, root: createRootLeaf() },
-        placements: {},
-        selectedSplitId: undefined,
-        selectedCellId: undefined,
-        selectedLayoutLeafIds: [],
-        workflowStep: "choose-layout",
-        manualAspectOrigin: undefined,
+        placements,
       };
     }),
   openManualAspect: (origin) => set({ workflowStep: "manual-aspect", manualAspectOrigin: origin }),
@@ -273,23 +319,29 @@ export const useCollageStore = create<CollageStore>((set) => ({
       const rawAspect = kind === "horizontal"
         ? weights.reduce((sum, weight) => sum + weight, 0)
         : 1 / weights.reduce((sum, weight) => sum + weight, 0);
-      const canvasAspect = Math.min(10, Math.max(0.1, rawAspect));
+      const canvasAspect = Math.min(MAX_CUSTOM_ASPECT_RATIO, Math.max(MIN_CUSTOM_ASPECT_RATIO, rawAspect));
       if (!Number.isFinite(canvasAspect)) return state;
 
       if (generated.leafIds.length !== state.photos.length) return state;
+      const nextLayout: LayoutState = {
+        ...state.layout,
+        root: generated.root,
+        aspectRatio: { kind: "custom", width: canvasAspect, height: 1 },
+      };
+      const canonicalCanvas = getCanonicalCanvasRect(nextLayout.aspectRatio);
+      const leafRectsById = new Map(
+        getRenderableLeafRects(nextLayout, canonicalCanvas, 1 / DEFAULT_EXPORT_SIZE).map(({ id, rect }) => [id, rect]),
+      );
       const placements: Record<string, PhotoPlacement> = {};
       for (let index = 0; index < state.photos.length; index += 1) {
         const photo = state.photos[index];
         const leafId = generated.leafIds[index];
-        if (!photo || !leafId) return state;
-        placements[leafId] = { photoId: photo.id, scale: 1, offsetX: 0, offsetY: 0 };
+        const cellRect = leafId ? leafRectsById.get(leafId) : undefined;
+        if (!photo || !leafId || !cellRect) return state;
+        placements[leafId] = createCoverPlacement(photo, cellRect, canonicalCanvas);
       }
       return {
-        layout: {
-          ...state.layout,
-          root: generated.root,
-          aspectRatio: { kind: "custom", width: canvasAspect, height: 1 },
-        },
+        layout: nextLayout,
         placements,
         selectedSplitId: undefined,
         selectedCellId: undefined,
@@ -320,6 +372,7 @@ export const useCollageStore = create<CollageStore>((set) => ({
         selectedSplitId: undefined,
         selectedCellId: undefined,
         selectedLayoutLeafIds: [],
+        copiedPhotoView: undefined,
       };
     }),
   selectCell: (cellId) => set({
@@ -328,18 +381,18 @@ export const useCollageStore = create<CollageStore>((set) => ({
     selectedLayoutLeafIds: [],
   }),
   placePhoto: (cellId, photoId) =>
-    set((state) => ({
-      placements: {
-        ...state.placements,
-        [cellId]: {
-          photoId,
-          scale: 1,
-          offsetX: 0,
-          offsetY: 0,
+    set((state) => {
+      const photo = state.photos.find((item) => item.id === photoId);
+      return {
+        placements: {
+          ...state.placements,
+          [cellId]: createInitialPlacement(state.layout, photo, cellId, photoId),
         },
-      },
         selectedCellId: cellId,
-    })),
+        selectedSplitId: undefined,
+        selectedLayoutLeafIds: [],
+      };
+    }),
   removePlacement: (cellId) =>
     set((state) => ({
       placements: {
@@ -354,6 +407,7 @@ export const useCollageStore = create<CollageStore>((set) => ({
         [cellId]: placement,
       },
     })),
+  setCopiedPhotoView: (copiedPhotoView) => set({ copiedPhotoView }),
 }));
 
 export function snapshotAppState() {

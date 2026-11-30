@@ -36,4 +36,15 @@ describe("PhotoTray", () => {
     const importedFiles = onImportFiles.mock.calls[0]?.[0];
     expect(importedFiles?.[0]).toBe(file);
   });
+
+  it("keeps photo removal enabled even when no cell is selected", () => {
+    const onRemovePhoto = vi.fn();
+    render(<PhotoTray photos={[photo]} photoCount={1} isPickingDisabled={false} isExporting={false}
+      onClearAll={vi.fn()} onImportFiles={vi.fn()} onPickPhoto={vi.fn()} onRemovePhoto={onRemovePhoto} />);
+    expect(screen.getByRole("button", { name: "Use one.jpg" })).toBeDisabled();
+    const removeButton = screen.getByRole("button", { name: "Remove one.jpg" });
+    expect(removeButton).toBeEnabled();
+    fireEvent.click(removeButton);
+    expect(onRemovePhoto).toHaveBeenCalledWith("photo-1");
+  });
 });

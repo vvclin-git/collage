@@ -46,9 +46,16 @@ export type PhotoAsset = {
 
 export type PhotoPlacement = {
   photoId: string;
+  centerX: number;
+  centerY: number;
+  baseWidth: number;
   scale: number;
-  offsetX: number;
-  offsetY: number;
+};
+
+export type CopiedPhotoView = {
+  scale: number;
+  offsetXRatio: number;
+  offsetYRatio: number;
 };
 
 export type AppState = {
