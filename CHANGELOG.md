@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Replaced manual width/height custom aspect ratio inputs with an always-visible real-time logarithmic **Ratio** slider (`1:10` to `10:1`, centered at `1:1`) synced with the **Aspect** preset selector, and refreshed the `Choose Layout` option icons with rounded SVGs matching the bottom toolbar.
 - Redesigned the editor into a full-viewport (`100dvh`) responsive Studio UI with a compact top bar (`Export`), maximized matte canvas stage, and a unified 4-tab toolset (**Photos**, **Tune**, **Layout**, **Spacing**) anchored as a bottom dock on mobile and a right-hand inspector on desktop.
 - Streamlined the workflow into 3 steps (`Start` → `Choose Layout` → `Studio Editor`), removing the redundant Manual Aspect and separate Manual Layout setup screens by routing **Manual** directly into the Studio's **Layout** tab.
 - Coupled Adjust Layout mode directly to the **Layout** tab (automatically locking photo pan/zoom on entry and clearing layout selections on exit) and added smart sequential auto-fill for empty cells when tapping tray photos without an explicit cell selection.

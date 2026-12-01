@@ -6,8 +6,8 @@ Completed the responsive Studio UI redesign (Direction B + Flow 2) on branch `up
 
 ## Current state
 
-- Committed on branch `update_app_ui` (not yet merged into `main`).
-- All automated Vitest tests (`10/10` files, `88/88` tests), `tsc -b && vite build`, `git diff --check`, and live mobile (`390x844`) + desktop (`1280x800`) browser checks pass.
+- Committed on branch `update_app_ui` (not yet merged into `main`), including refreshed SVG layout option icons and the real-time logarithmic aspect ratio slider (`1:10` to `10:1`).
+- All automated Vitest tests (`10/10` files, `89/89` tests), `tsc -b && vite build`, `git diff --check`, and live mobile (`390x844`) + desktop (`1280x800`) browser checks pass.
 - Temporary Vite dev server on port `5174` was stopped after verification.
 
 ## Files recently changed

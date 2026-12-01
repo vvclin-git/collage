@@ -30,7 +30,7 @@ Photo Collage is a browser-based editor for creating custom photo collages and e
 
 Generated Horizontal and Vertical layouts automatically size cells from the aspect ratios of the imported photos and place those photos in import order. Both generated and Manual layouts remain fully editable in the **Layout** tab. Rebuilding with Horizontal or Vertical replaces the current layout adjustments (with confirmation when layout edits or placements already exist).
 
-Manual layouts begin with one empty 1:1 canvas inside the **Layout** tab. Choose one of the aspect presets—1:1, 4:5, 5:4, 3:4, 4:3, 16:9, or 9:16—or provide a valid custom width-to-height ratio (1:10 through 10:1), swipe to create dividers, and switch to the **Photos** tab to fill the cells.
+Manual layouts begin with one empty 1:1 canvas inside the **Layout** tab. Choose one of the aspect presets—1:1, 4:5, 5:4, 3:4, 4:3, 16:9, or 9:16—or drag the real-time **Ratio** slider across the full 1:10 to 10:1 range, swipe to create dividers, and switch to the **Photos** tab to fill the cells.
 
 In **Photos**, **Tune**, and **Spacing**, you can select, pan, and zoom photos (double-click a placed photo to cover-fit it to its current cell). Switching to the **Layout** tab disables photo selection, placement, drag, pan, and zoom so layout gestures take precedence. Splitting an occupied cell keeps its photo in the first (top/left) child and leaves the second child empty; deleting a divider retains the first assigned photo in visual order (left before right, top before bottom) while keeping displaced photos available in the tray.
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MAX_PHOTO_SCALE, MIN_PHOTO_SCALE } from "../lib/photos";
 import type { AspectRatio, AutoLayoutKind, EditorTab } from "../types";
-import { AspectRatioFields, useAspectRatioDraft } from "./AspectRatioFields";
+import { AspectRatioFields } from "./AspectRatioFields";
 
 type TabDefinition = {
   id: EditorTab;
@@ -106,16 +106,6 @@ function LayoutTabPanel({
   onEqualize: (axis: "width" | "height") => void;
   onResetLayout: () => void;
 }) {
-  const {
-    selectedValue,
-    setSelectedValue,
-    customWidth,
-    setCustomWidth,
-    customHeight,
-    setCustomHeight,
-    parsedCustom,
-  } = useAspectRatioDraft(aspectRatio, true);
-
   const selectionSummary = canDeleteSplit
     ? "1 divider selected"
     : `${selectedCellCount} ${selectedCellCount === 1 ? "cell" : "cells"} selected`;
@@ -141,34 +131,12 @@ function LayoutTabPanel({
             Vertical
           </button>
         </div>
-        <div className="layout-aspect-group">
-          <AspectRatioFields
-            selectLabel="Aspect"
-            selectedValue={selectedValue}
-            customWidth={customWidth}
-            customHeight={customHeight}
-            isCustomValid={parsedCustom.ok}
-            disabled={disabled}
-            onSelectionChange={(value) => {
-              setSelectedValue(value);
-              if (value === "custom") {
-                return;
-              }
-              onAspectRatioChange({ kind: "preset", value });
-            }}
-            onCustomWidthChange={setCustomWidth}
-            onCustomHeightChange={setCustomHeight}
-            onApplyCustom={() => {
-              if (parsedCustom.ok) {
-                onAspectRatioChange({
-                  kind: "custom",
-                  width: parsedCustom.width,
-                  height: parsedCustom.height,
-                });
-              }
-            }}
-          />
-        </div>
+        <AspectRatioFields
+          selectLabel="Aspect"
+          aspectRatio={aspectRatio}
+          disabled={disabled}
+          onAspectRatioChange={onAspectRatioChange}
+        />
       </div>
 
       <p className="selection-status" aria-live="polite">

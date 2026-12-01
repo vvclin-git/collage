@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CollageNode, LayoutState } from "../types";
 import {
+  aspectRatioToSliderPosition,
   aspectRatioValue,
   clampRatio,
   clampSplitHandlePosition,
   collapseSplit,
   collectLeafIds,
   createWeightedLinearLayout,
+  formatAspectRatioLabel,
   formatAspectValue,
   getCanonicalCanvasRect,
   getPreviewSpacingScale,
@@ -19,6 +21,7 @@ import {
   layoutNode,
   parseCustomAspectRatio,
   removeSplit,
+  sliderPositionToAspectRatio,
   splitLeaf,
   updateSplitRatio,
 } from "./layout";
@@ -488,5 +491,24 @@ describe("layout engine", () => {
     expect(parseCustomAspectRatio("0", "1")).toEqual({ ok: false });
     expect(parseCustomAspectRatio("-2", "1")).toEqual({ ok: false });
     expect(parseCustomAspectRatio("abc", "1")).toEqual({ ok: false });
+  });
+
+  it("maps aspect ratios symmetrically across the 1:10 to 10:1 logarithmic slider", () => {
+    expect(aspectRatioToSliderPosition({ kind: "preset", value: "1:1" })).toBeCloseTo(0);
+    expect(aspectRatioToSliderPosition({ kind: "custom", width: 10, height: 1 })).toBeCloseTo(1);
+    expect(aspectRatioToSliderPosition({ kind: "custom", width: 0.1, height: 1 })).toBeCloseTo(-1);
+    expect(aspectRatioToSliderPosition({ kind: "preset", value: "4:5" })).toBeCloseTo(
+      -aspectRatioToSliderPosition({ kind: "preset", value: "5:4" }),
+    );
+
+    expect(sliderPositionToAspectRatio(0)).toEqual({ kind: "preset", value: "1:1" });
+    expect(sliderPositionToAspectRatio(0.002)).toEqual({ kind: "preset", value: "1:1" });
+    expect(sliderPositionToAspectRatio(1)).toEqual({ kind: "custom", width: 10, height: 1 });
+    expect(sliderPositionToAspectRatio(-1)).toEqual({ kind: "custom", width: 0.1, height: 1 });
+
+    expect(formatAspectRatioLabel({ kind: "preset", value: "16:9" })).toBe("16:9");
+    expect(formatAspectRatioLabel({ kind: "custom", width: 0.5917, height: 1 })).toBe("1:1.69");
+    expect(formatAspectRatioLabel({ kind: "custom", width: 2, height: 1 })).toBe("2:1");
+    expect(formatAspectRatioLabel({ kind: "custom", width: 1, height: 1 })).toBe("1:1");
   });
 });

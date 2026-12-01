@@ -56,34 +56,38 @@ describe("StudioDock controls", () => {
     });
   });
 
-  it("validates, applies, and remembers a custom aspect draft in the Layout tab", () => {
+  it("syncs preset dropdown and real-time aspect ratio slider both ways", () => {
     render(<AspectHarness />);
-    fireEvent.change(screen.getByLabelText("Aspect"), { target: { value: "custom" } });
-    fireEvent.change(screen.getByLabelText("Width"), { target: { value: "20" } });
-    fireEvent.change(screen.getByLabelText("Height"), { target: { value: "1" } });
-    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent("1:10 through 10:1");
+    const select = screen.getByLabelText("Aspect");
+    const slider = screen.getByLabelText(/^Ratio/);
 
-    fireEvent.change(screen.getByLabelText("Width"), { target: { value: "2" } });
-    fireEvent.change(screen.getByLabelText("Height"), { target: { value: "3" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    fireEvent.change(screen.getByLabelText("Aspect"), { target: { value: "4:3" } });
-    fireEvent.change(screen.getByLabelText("Aspect"), { target: { value: "custom" } });
-    expect(screen.getByLabelText("Width")).toHaveValue(2);
-    expect(screen.getByLabelText("Height")).toHaveValue(3);
+    expect(select).toHaveValue("1:1");
+    expect(Number((slider as HTMLInputElement).value)).toBeCloseTo(0);
+
+    fireEvent.change(select, { target: { value: "16:9" } });
+    expect(Number((slider as HTMLInputElement).value)).toBeCloseTo(Math.log10(16 / 9), 2);
+    expect(screen.getByText("16:9", { selector: "strong" })).toBeInTheDocument();
+
+    fireEvent.change(slider, { target: { value: "-0.301" } });
+    expect(select).toHaveValue("custom");
+    expect(screen.getByText("1:2", { selector: "strong" })).toBeInTheDocument();
+
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(select).toHaveValue("1:1");
+    expect(screen.getByText("1:1", { selector: "strong" })).toBeInTheDocument();
   });
 
-  it("rounds committed custom aspect values to four decimal places", () => {
+  it("displays symmetric ratio labels for custom aspect ratios", () => {
     render(
       <StudioDock
         {...makeDockProps({
           activeTab: "layout",
-          aspectRatio: { kind: "custom", width: 5.324999999999, height: 1.23456789 },
+          aspectRatio: { kind: "custom", width: 0.5917, height: 1 },
         })}
       />,
     );
-    expect(screen.getByLabelText("Width")).toHaveValue(5.325);
-    expect(screen.getByLabelText("Height")).toHaveValue(1.2346);
+    expect(screen.getByLabelText("Aspect")).toHaveValue("custom");
+    expect(screen.getByText("1:1.69", { selector: "strong" })).toBeInTheDocument();
   });
 
   it("exposes live Padding and Gap sliders inside the Spacing tab", () => {

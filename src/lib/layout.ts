@@ -25,6 +25,8 @@ export const ASPECT_RATIO_PRESETS: readonly AspectRatioPreset[] = [
 ];
 export const MIN_CUSTOM_ASPECT_RATIO = 0.1;
 export const MAX_CUSTOM_ASPECT_RATIO = 10;
+export const ASPECT_SLIDER_MIN = -1;
+export const ASPECT_SLIDER_MAX = 1;
 
 export type SplitHandle = {
   id: string;
@@ -169,6 +171,46 @@ export function aspectRatioValue(aspectRatio: AspectRatio): number {
     return aspectRatio.width / aspectRatio.height;
   }
   return presetAspectRatioValue(aspectRatio.value);
+}
+
+export function aspectRatioToSliderPosition(aspectRatio: AspectRatio): number {
+  const ratio = aspectRatioValue(aspectRatio);
+  const clamped = Math.min(MAX_CUSTOM_ASPECT_RATIO, Math.max(MIN_CUSTOM_ASPECT_RATIO, ratio));
+  return Math.log10(clamped);
+}
+
+export function sliderPositionToAspectRatio(position: number): AspectRatio {
+  const clampedPosition = Math.min(ASPECT_SLIDER_MAX, Math.max(ASPECT_SLIDER_MIN, position));
+  if (Math.abs(clampedPosition) < 0.004) {
+    return { kind: "preset", value: "1:1" };
+  }
+  const ratio = Math.min(MAX_CUSTOM_ASPECT_RATIO, Math.max(MIN_CUSTOM_ASPECT_RATIO, 10 ** clampedPosition));
+  return {
+    kind: "custom",
+    width: Number(ratio.toFixed(4)),
+    height: 1,
+  };
+}
+
+function formatRatioComponent(value: number): string {
+  return String(Number(value.toFixed(2)));
+}
+
+export function formatAspectRatioLabel(aspectRatio: AspectRatio): string {
+  if (aspectRatio.kind === "preset") {
+    return aspectRatio.value;
+  }
+  const ratio = aspectRatioValue(aspectRatio);
+  if (!Number.isFinite(ratio) || ratio <= 0) {
+    return "1:1";
+  }
+  if (Math.abs(ratio - 1) < 0.005) {
+    return "1:1";
+  }
+  if (ratio > 1) {
+    return `${formatRatioComponent(ratio)}:1`;
+  }
+  return `1:${formatRatioComponent(1 / ratio)}`;
 }
 
 export function getCanonicalCanvasRect(aspectRatio: AspectRatio): Rect {
