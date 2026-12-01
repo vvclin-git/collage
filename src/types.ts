@@ -1,11 +1,9 @@
 export type WorkflowStep =
   | "start"
   | "choose-layout"
-  | "manual-aspect"
-  | "manual-layout"
   | "edit-collage";
 
-export type ManualAspectOrigin = "choose-layout" | "edit-collage";
+export type EditorTab = "photos" | "tune" | "layout" | "spacing";
 
 export type AutoLayoutKind = "horizontal" | "vertical";
 
@@ -60,7 +58,6 @@ export type CopiedPhotoView = {
 
 export type AppState = {
   workflowStep: WorkflowStep;
-  manualAspectOrigin?: ManualAspectOrigin;
   layout: LayoutState;
   photos: PhotoAsset[];
   placements: Record<string, PhotoPlacement | undefined>;

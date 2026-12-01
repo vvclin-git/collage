@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -9,8 +9,7 @@ vi.mock("./lib/photoAssets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/photoAssets")>();
   return { ...actual, createPhotoAssets: vi.fn() };
 });
-vi.mock("./components/LayoutEditor", () => ({ LayoutEditor: () => <div>Manual editor</div> }));
-vi.mock("./components/CollageEditor", () => ({ CollageEditor: () => <div>Fine tune editor</div> }));
+vi.mock("./components/CollageEditor", () => ({ CollageEditor: () => <div>Studio editor</div> }));
 
 const mockedCreatePhotoAssets = vi.mocked(createPhotoAssets);
 const photo = { id: "photo-1", src: "blob:one", fileName: "one.jpg", width: 800, height: 600, mimeType: "image/jpeg" };
@@ -19,6 +18,7 @@ describe("App workflow", () => {
   beforeEach(() => {
     useCollageStore.setState({
       workflowStep: "start",
+      editorTab: "photos",
       photos: [],
       placements: {},
       selectedCellId: undefined,
@@ -28,19 +28,27 @@ describe("App workflow", () => {
     mockedCreatePhotoAssets.mockReset();
   });
 
-  it("routes solely from workflowStep", () => {
+  it("routes cleanly across the 3-step workflow", () => {
     const { rerender } = render(<App />);
     expect(screen.getByRole("button", { name: "Import photos" })).toBeInTheDocument();
-    useCollageStore.setState({ workflowStep: "manual-aspect" });
-    rerender(<App />);
-    expect(screen.getByRole("heading", { name: "Canvas Aspect Ratio" })).toBeInTheDocument();
     expect(screen.getAllByRole("main")).toHaveLength(1);
-    useCollageStore.setState({ workflowStep: "manual-layout" });
+
+    act(() => {
+      useCollageStore.setState({ workflowStep: "choose-layout", photos: [photo] });
+    });
     rerender(<App />);
-    expect(screen.getByText("Manual editor")).toBeInTheDocument();
-    useCollageStore.setState({ workflowStep: "edit-collage" });
+    expect(screen.getByRole("button", { name: /Manual/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Manual/ }));
+    expect(useCollageStore.getState()).toMatchObject({
+      workflowStep: "edit-collage",
+      editorTab: "layout",
+    });
+
     rerender(<App />);
-    expect(screen.getByText("Fine tune editor")).toBeInTheDocument();
+    expect(screen.getByText("Studio editor")).toBeInTheDocument();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
   });
 
   it("imports valid files from a mixed batch and announces rejected files", async () => {

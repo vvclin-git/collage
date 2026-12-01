@@ -5,7 +5,7 @@ describe("collage store", () => {
   beforeEach(() => {
     useCollageStore.setState({
       workflowStep: "start",
-      manualAspectOrigin: undefined,
+      editorTab: "photos",
       layout: {
         root: { id: "root", type: "leaf" },
         gap: 24,
@@ -78,24 +78,40 @@ describe("collage store", () => {
     });
   });
 
-  it("opens and cancels manual aspect without mutating the collage", () => {
-    useCollageStore.setState({ workflowStep: "edit-collage", placements: { root: { photoId: "photo-1", centerX: 0.5, centerY: 0.5, baseWidth: 1, scale: 2 } } });
-    const layout = useCollageStore.getState().layout;
-    useCollageStore.getState().openManualAspect("edit-collage");
-    expect(useCollageStore.getState()).toMatchObject({ workflowStep: "manual-aspect", manualAspectOrigin: "edit-collage", layout, placements: { root: { photoId: "photo-1" } } });
-    useCollageStore.getState().cancelManualAspect();
-    expect(useCollageStore.getState()).toMatchObject({ workflowStep: "edit-collage", layout, placements: { root: { photoId: "photo-1" } } });
-    expect(useCollageStore.getState().manualAspectOrigin).toBeUndefined();
+  it("starts manual layout directly inside Studio Editor on the Layout tab", () => {
+    useCollageStore.setState({
+      workflowStep: "choose-layout",
+      placements: { stale: { photoId: "photo-1", centerX: 0.5, centerY: 0.5, baseWidth: 1, scale: 1 } },
+      selectedCellId: "stale",
+    });
+    useCollageStore.getState().startManualLayout();
+    expect(useCollageStore.getState()).toMatchObject({
+      workflowStep: "edit-collage",
+      editorTab: "layout",
+      placements: {},
+      layout: { aspectRatio: { kind: "preset", value: "1:1" }, root: { type: "leaf" } },
+    });
+    expect(useCollageStore.getState().selectedCellId).toBeUndefined();
   });
 
-  it("starts manual layout destructively and finishes without clearing placements", () => {
-    const aspectRatio = { kind: "preset", value: "4:5" } as const;
-    useCollageStore.setState({ workflowStep: "manual-aspect", placements: { stale: { photoId: "photo-1", centerX: 0.5, centerY: 0.5, baseWidth: 1, scale: 1 } } });
-    useCollageStore.getState().startManualLayout(aspectRatio);
-    expect(useCollageStore.getState()).toMatchObject({ workflowStep: "manual-layout", placements: {}, layout: { aspectRatio, root: { type: "leaf" } } });
-    useCollageStore.getState().placePhoto("root", "photo-1");
-    useCollageStore.getState().finishManualLayout();
-    expect(useCollageStore.getState()).toMatchObject({ workflowStep: "edit-collage", placements: { root: { photoId: "photo-1" } } });
+  it("clears conflicting selections when switching into and out of the Layout tab", () => {
+    useCollageStore.setState({
+      workflowStep: "edit-collage",
+      editorTab: "tune",
+      selectedCellId: "cell-1",
+    });
+
+    useCollageStore.getState().setEditorTab("layout");
+    expect(useCollageStore.getState().editorTab).toBe("layout");
+    expect(useCollageStore.getState().selectedCellId).toBeUndefined();
+
+    useCollageStore.getState().selectSplit("split-1");
+    expect(useCollageStore.getState().selectedSplitId).toBe("split-1");
+
+    useCollageStore.getState().setEditorTab("spacing");
+    expect(useCollageStore.getState().editorTab).toBe("spacing");
+    expect(useCollageStore.getState().selectedSplitId).toBeUndefined();
+    expect(useCollageStore.getState().selectedLayoutLeafIds).toEqual([]);
   });
 
   it("invalidates topology and selections while preserving photos, spacing, and aspect", () => {

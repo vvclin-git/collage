@@ -2,17 +2,61 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { AspectRatio } from "../types";
-import { CollageControls, LayoutControls } from "./Toolbar";
+import type { AspectRatio, EditorTab } from "../types";
+import { StudioDock, type StudioDockProps } from "./Toolbar";
+
+function makeDockProps(overrides: Partial<StudioDockProps> = {}): StudioDockProps {
+  return {
+    activeTab: "photos",
+    isExporting: false,
+    photosSlot: <div>Tray slot</div>,
+    photoCount: 2,
+    hasSelectedCell: false,
+    hasSelectedPhoto: false,
+    hasCopiedView: false,
+    zoomScale: 1,
+    gap: 24,
+    padding: 16,
+    aspectRatio: { kind: "preset", value: "1:1" },
+    canDeleteSplit: false,
+    selectedCellCount: 0,
+    onSelectTab: vi.fn(),
+    onZoomChange: vi.fn(),
+    onCenterPhoto: vi.fn(),
+    onCopyView: vi.fn(),
+    onPasteView: vi.fn(),
+    onSpacingChange: vi.fn(),
+    onAspectRatioChange: vi.fn(),
+    onApplyAutoLayout: vi.fn(),
+    onDeleteSplit: vi.fn(),
+    onEqualize: vi.fn(),
+    onResetLayout: vi.fn(),
+    ...overrides,
+  };
+}
 
 function AspectHarness() {
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>({ kind: "preset", value: "1:1" });
-  return <LayoutControls aspectRatio={aspectRatio} canDeleteSplit={false} selectedCellCount={0}
-    onAspectRatioChange={setAspectRatio} onDeleteSplit={vi.fn()} onEqualize={vi.fn()} onReset={vi.fn()} onNext={vi.fn()} />;
+  return <StudioDock {...makeDockProps({ activeTab: "layout", aspectRatio, onAspectRatioChange: setAspectRatio })} />;
 }
 
-describe("Toolbar controls", () => {
-  it("validates, applies, and remembers a custom aspect draft", () => {
+describe("StudioDock controls", () => {
+  it("switches across all 4 tabs with accessible tab roles", () => {
+    const onSelectTab = vi.fn();
+    render(<StudioDock {...makeDockProps({ activeTab: "photos", onSelectTab })} />);
+
+    const tabs: EditorTab[] = ["photos", "tune", "layout", "spacing"];
+    const labels = ["Photos", "Tune", "Layout", "Spacing"];
+    expect(screen.getByRole("tab", { name: "Photos" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Tray slot")).toBeInTheDocument();
+
+    labels.forEach((label, index) => {
+      fireEvent.click(screen.getByRole("tab", { name: label }));
+      expect(onSelectTab).toHaveBeenLastCalledWith(tabs[index]);
+    });
+  });
+
+  it("validates, applies, and remembers a custom aspect draft in the Layout tab", () => {
     render(<AspectHarness />);
     fireEvent.change(screen.getByLabelText("Aspect"), { target: { value: "custom" } });
     fireEvent.change(screen.getByLabelText("Width"), { target: { value: "20" } });
@@ -30,121 +74,76 @@ describe("Toolbar controls", () => {
   });
 
   it("rounds committed custom aspect values to four decimal places", () => {
-    render(<LayoutControls aspectRatio={{ kind: "custom", width: 5.324999999999, height: 1.23456789 }} canDeleteSplit={false} selectedCellCount={0}
-      onAspectRatioChange={vi.fn()} onDeleteSplit={vi.fn()} onEqualize={vi.fn()} onReset={vi.fn()} onNext={vi.fn()} />);
+    render(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "layout",
+          aspectRatio: { kind: "custom", width: 5.324999999999, height: 1.23456789 },
+        })}
+      />,
+    );
     expect(screen.getByLabelText("Width")).toHaveValue(5.325);
     expect(screen.getByLabelText("Height")).toHaveValue(1.2346);
   });
 
-  it("keeps spacing out of layout controls and collapsed under Advanced in both collage modes", () => {
-    const base = { canZoomPhoto: false, isExporting: false, zoomScale: 1, gap: 24, padding: 16,
-      onImportFiles: vi.fn(), onToggleInteractionMode: vi.fn(), onZoomChange: vi.fn(), onSpacingChange: vi.fn(), onExport: vi.fn() };
-    const { rerender } = render(<LayoutControls aspectRatio={{ kind: "preset", value: "1:1" }} canDeleteSplit={false} selectedCellCount={0}
-      onAspectRatioChange={vi.fn()} onDeleteSplit={vi.fn()} onEqualize={vi.fn()} onReset={vi.fn()} onNext={vi.fn()} />);
-    expect(screen.queryByLabelText(/^Gap/)).not.toBeInTheDocument();
-    rerender(<CollageControls {...base} interactionMode="photo" />);
-    expect(screen.queryByLabelText(/^Zoom/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Gap/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Padding/Gap" }));
-    expect(screen.getByLabelText(/^Gap/)).toHaveValue("24");
+  it("exposes live Padding and Gap sliders inside the Spacing tab", () => {
+    const onSpacingChange = vi.fn();
+    render(<StudioDock {...makeDockProps({ activeTab: "spacing", gap: 24, padding: 16, onSpacingChange })} />);
     expect(screen.getByLabelText(/^Padding/)).toHaveValue("16");
-    rerender(<CollageControls {...base} interactionMode="adjust" />);
     expect(screen.getByLabelText(/^Gap/)).toHaveValue("24");
-    expect(screen.getByLabelText(/^Padding/)).toHaveValue("16");
+    fireEvent.change(screen.getByLabelText(/^Padding/), { target: { value: "32" } });
+    expect(onSpacingChange).toHaveBeenCalledWith(24, 32);
+    fireEvent.change(screen.getByLabelText(/^Gap/), { target: { value: "12" } });
+    expect(onSpacingChange).toHaveBeenCalledWith(12, 16);
   });
 
-  it("shows zoom only when a placed photo can be adjusted", () => {
-    const base = { isExporting: false, interactionMode: "photo" as const, zoomScale: 1.25, gap: 24, padding: 16,
-      onImportFiles: vi.fn(), onToggleInteractionMode: vi.fn(), onZoomChange: vi.fn(), onSpacingChange: vi.fn(), onExport: vi.fn() };
-    const { rerender } = render(<CollageControls {...base} canZoomPhoto={false} />);
-    expect(screen.queryByLabelText(/^Zoom/)).not.toBeInTheDocument();
-    rerender(<CollageControls {...base} canZoomPhoto />);
-    expect(screen.getByLabelText(/^Zoom/)).toHaveValue("1.25");
-  });
-
-  it("enables both equalize actions only after two cells are selected", () => {
-    const onEqualize = vi.fn();
-    const props = { aspectRatio: { kind: "preset", value: "1:1" } as AspectRatio, canDeleteSplit: false,
-      onAspectRatioChange: vi.fn(), onDeleteSplit: vi.fn(), onEqualize, onReset: vi.fn(), onNext: vi.fn() };
-    const { rerender } = render(<LayoutControls {...props} selectedCellCount={1} />);
-    expect(screen.getByRole("button", { name: "Equalize Widths" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Equalize Heights" })).toBeDisabled();
-    rerender(<LayoutControls {...props} selectedCellCount={2} />);
-    fireEvent.click(screen.getByRole("button", { name: "Equalize Widths" }));
-    fireEvent.click(screen.getByRole("button", { name: "Equalize Heights" }));
-    expect(onEqualize).toHaveBeenNthCalledWith(1, "width");
-    expect(onEqualize).toHaveBeenNthCalledWith(2, "height");
-  });
-
-  it("disables fine-tune mutations while an export is running", () => {
-    const base = { canZoomPhoto: true, interactionMode: "photo" as const, isExporting: true,
-      zoomScale: 1, gap: 24, padding: 16, onImportFiles: vi.fn(), onToggleInteractionMode: vi.fn(),
-      onZoomChange: vi.fn(), onSpacingChange: vi.fn(), onExport: vi.fn() };
-    render(<CollageControls {...base} />);
-    expect(screen.getByLabelText("Import Photos")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Adjust Layout" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Exporting..." })).toBeDisabled();
-  });
-
-  it("renders and disables adjust-layout controls inside CollageControls when in adjust mode", () => {
-    const base = {
-      canZoomPhoto: false,
-      zoomScale: 1,
-      gap: 24,
-      padding: 16,
-      aspectRatio: { kind: "preset", value: "1:1" } as AspectRatio,
-      canDeleteSplit: true,
-      selectedCellCount: 2,
-      onImportFiles: vi.fn(),
-      onToggleInteractionMode: vi.fn(),
-      onZoomChange: vi.fn(),
-      onSpacingChange: vi.fn(),
-      onAspectRatioChange: vi.fn(),
-      onDeleteSplit: vi.fn(),
-      onEqualize: vi.fn(),
-      onResetLayout: vi.fn(),
-      onExport: vi.fn(),
-    };
-    const { rerender } = render(<CollageControls {...base} interactionMode="photo" isExporting={false} />);
-    expect(screen.queryByLabelText("Aspect")).not.toBeInTheDocument();
-
-    rerender(<CollageControls {...base} interactionMode="adjust" isExporting={false} />);
-    expect(screen.getByLabelText("Aspect")).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Delete Line" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Equalize Widths" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Equalize Heights" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Reset" })).toBeEnabled();
-
-    rerender(<CollageControls {...base} interactionMode="adjust" isExporting />);
-    expect(screen.getByLabelText("Aspect")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Delete Line" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Equalize Widths" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
-  });
-
-  it("shows photo view actions only when a placed photo is selected and gates Paste View until copied", () => {
+  it("shows empty prompts or zoom/view actions appropriately in the Tune tab", () => {
+    const onSelectTab = vi.fn();
     const onCenterPhoto = vi.fn();
     const onCopyView = vi.fn();
     const onPasteView = vi.fn();
-    const base = {
-      interactionMode: "photo" as const,
-      isExporting: false,
-      zoomScale: 1.5,
-      gap: 24,
-      padding: 16,
-      onImportFiles: vi.fn(),
-      onToggleInteractionMode: vi.fn(),
-      onZoomChange: vi.fn(),
-      onCenterPhoto,
-      onCopyView,
-      onPasteView,
-      onSpacingChange: vi.fn(),
-      onExport: vi.fn(),
-    };
-    const { rerender } = render(<CollageControls {...base} canZoomPhoto={false} hasCopiedView={false} />);
-    expect(screen.queryByRole("button", { name: "Center H" })).not.toBeInTheDocument();
 
-    rerender(<CollageControls {...base} canZoomPhoto hasCopiedView={false} />);
+    const { rerender } = render(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "tune",
+          hasSelectedCell: false,
+          hasSelectedPhoto: false,
+          onSelectTab,
+        })}
+      />,
+    );
+    expect(screen.queryByLabelText(/^Zoom/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Tap a photo on the canvas/i)).toBeInTheDocument();
+
+    rerender(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "tune",
+          hasSelectedCell: true,
+          hasSelectedPhoto: false,
+          onSelectTab,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Choose photo" }));
+    expect(onSelectTab).toHaveBeenCalledWith("photos");
+
+    rerender(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "tune",
+          hasSelectedCell: true,
+          hasSelectedPhoto: true,
+          hasCopiedView: false,
+          zoomScale: 1.5,
+          onCenterPhoto,
+          onCopyView,
+          onPasteView,
+        })}
+      />,
+    );
+    expect(screen.getByLabelText(/^Zoom/)).toHaveValue("1.5");
     expect(screen.getByRole("button", { name: "Center H" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Center V" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Copy View" })).toBeEnabled();
@@ -157,13 +156,66 @@ describe("Toolbar controls", () => {
     expect(onCenterPhoto).toHaveBeenNthCalledWith(2, "vertical");
     expect(onCopyView).toHaveBeenCalledOnce();
 
-    rerender(<CollageControls {...base} canZoomPhoto hasCopiedView />);
-    expect(screen.getByRole("button", { name: "Paste View" })).toBeEnabled();
+    rerender(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "tune",
+          hasSelectedCell: true,
+          hasSelectedPhoto: true,
+          hasCopiedView: true,
+          zoomScale: 1.5,
+          onPasteView,
+        })}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Paste View" }));
     expect(onPasteView).toHaveBeenCalledOnce();
+  });
 
-    rerender(<CollageControls {...base} canZoomPhoto hasCopiedView isExporting />);
-    expect(screen.getByRole("button", { name: "Center H" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Paste View" })).toBeDisabled();
+  it("enables equalize actions only after two cells are selected and disables controls while exporting", () => {
+    const onEqualize = vi.fn();
+    const { rerender } = render(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "layout",
+          canDeleteSplit: true,
+          selectedCellCount: 1,
+          onEqualize,
+        })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Equalize Widths" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Equalize Heights" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete Line" })).toBeEnabled();
+
+    rerender(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "layout",
+          canDeleteSplit: true,
+          selectedCellCount: 2,
+          onEqualize,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Equalize Widths" }));
+    fireEvent.click(screen.getByRole("button", { name: "Equalize Heights" }));
+    expect(onEqualize).toHaveBeenNthCalledWith(1, "width");
+    expect(onEqualize).toHaveBeenNthCalledWith(2, "height");
+
+    rerender(
+      <StudioDock
+        {...makeDockProps({
+          activeTab: "layout",
+          canDeleteSplit: true,
+          selectedCellCount: 2,
+          isExporting: true,
+        })}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "Photos" })).toBeDisabled();
+    expect(screen.getByLabelText("Aspect")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete Line" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
   });
 });

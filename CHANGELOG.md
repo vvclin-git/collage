@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Redesigned the editor into a full-viewport (`100dvh`) responsive Studio UI with a compact top bar (`Export`), maximized matte canvas stage, and a unified 4-tab toolset (**Photos**, **Tune**, **Layout**, **Spacing**) anchored as a bottom dock on mobile and a right-hand inspector on desktop.
+- Streamlined the workflow into 3 steps (`Start` → `Choose Layout` → `Studio Editor`), removing the redundant Manual Aspect and separate Manual Layout setup screens by routing **Manual** directly into the Studio's **Layout** tab.
+- Coupled Adjust Layout mode directly to the **Layout** tab (automatically locking photo pan/zoom on entry and clearing layout selections on exit) and added smart sequential auto-fill for empty cells when tapping tray photos without an explicit cell selection.
 - Added **Center H** and **Center V** buttons in Photo Editing mode to center the selected photo horizontally or vertically while preserving its current zoom level.
 - Added **Copy View** and **Paste View** buttons in Photo Editing mode to copy a cell's zoom level and cell-relative pan offset and apply it across other photo cells.
 - Allowed full layout editing in the collage editor's **Adjust Layout** mode for Horizontal, Vertical, and Manual layouts: swipe-splitting occupied or empty cells, divider selection and dragging, divider deletion, selected-cell width/height equalization, layout reset confirmation, gap/padding, and preset/custom canvas aspect ratio controls.

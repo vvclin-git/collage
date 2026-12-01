@@ -1,9 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { ChooseLayoutScreen } from "./components/ChooseLayoutScreen";
 import { CollageEditor } from "./components/CollageEditor";
-import { EmptyCanvasPreview } from "./components/EmptyCanvasPreview";
-import { LayoutEditor } from "./components/LayoutEditor";
-import { ManualAspectPanel } from "./components/ManualAspectPanel";
 import { WorkflowStartScreen } from "./components/WorkflowStartScreen";
 import { createPhotoAssets, type PhotoImportRejection } from "./lib/photoAssets";
 import { useCollageStore } from "./store/useCollageStore";
@@ -17,13 +14,10 @@ function describeRejections(rejections: PhotoImportRejection[]): string | undefi
 export function App() {
   const workflowStep = useCollageStore((state) => state.workflowStep);
   const photos = useCollageStore((state) => state.photos);
-  const aspectRatio = useCollageStore((state) => state.layout.aspectRatio);
   const importPhotoAssets = useCollageStore((state) => state.importPhotoAssets);
   const removePhotoAsset = useCollageStore((state) => state.removePhotoAsset);
   const clearAllAndReset = useCollageStore((state) => state.clearAllAndReset);
   const applyAutoLayout = useCollageStore((state) => state.applyAutoLayout);
-  const openManualAspect = useCollageStore((state) => state.openManualAspect);
-  const cancelManualAspect = useCollageStore((state) => state.cancelManualAspect);
   const startManualLayout = useCollageStore((state) => state.startManualLayout);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
@@ -43,6 +37,7 @@ export function App() {
   }, [importPhotoAssets]);
 
   const openFilePicker = () => fileInputRef.current?.click();
+  const isStudio = workflowStep === "edit-collage";
 
   let content;
   switch (workflowStep) {
@@ -58,29 +53,26 @@ export function App() {
           onClear={clearAllAndReset}
           onSelectHorizontal={() => applyAutoLayout("horizontal")}
           onSelectVertical={() => applyAutoLayout("vertical")}
-          onSelectManual={() => openManualAspect("choose-layout")}
+          onSelectManual={() => startManualLayout()}
         />
       );
-      break;
-    case "manual-aspect":
-      content = (
-        <section className="workflow-screen manual-aspect-screen" aria-label="Choose canvas aspect ratio">
-          <EmptyCanvasPreview message="Choose the canvas shape for your manual layout" />
-          <ManualAspectPanel initialValue={aspectRatio} onApply={startManualLayout} onClose={cancelManualAspect} />
-        </section>
-      );
-      break;
-    case "manual-layout":
-      content = <LayoutEditor />;
       break;
     case "edit-collage":
       content = <CollageEditor onImportFiles={importFiles} />;
       break;
   }
 
+  const appClasses = [
+    "app",
+    isStudio ? "is-studio" : "",
+    isDraggingFiles ? "is-file-dragging" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <main
-      className={isDraggingFiles ? "app is-file-dragging" : "app"}
+      className={appClasses}
       onDragOver={(event) => {
         if (Array.from(event.dataTransfer.types).includes("Files")) {
           event.preventDefault();
@@ -98,10 +90,14 @@ export function App() {
         }
       }}
     >
-      <header className="topbar">
-        <div><h1>Photo Collage</h1><p>Photos stay on your device.</p></div>
-        <div className="mode-pill">{workflowStep.replaceAll("-", " ")}</div>
-      </header>
+      {!isStudio ? (
+        <header className="topbar">
+          <div>
+            <h1>Photo Collage</h1>
+            <p>Photos stay on your device.</p>
+          </div>
+        </header>
+      ) : null}
 
       <input
         ref={fileInputRef}

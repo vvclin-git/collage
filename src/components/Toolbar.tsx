@@ -1,34 +1,111 @@
 import type { ReactNode } from "react";
 import { MAX_PHOTO_SCALE, MIN_PHOTO_SCALE } from "../lib/photos";
-import type { AspectRatio } from "../types";
-import { AdvancedSpacingControls } from "./AdvancedSpacingControls";
+import type { AspectRatio, AutoLayoutKind, EditorTab } from "../types";
 import { AspectRatioFields, useAspectRatioDraft } from "./AspectRatioFields";
 
-export type CollageInteractionMode = "photo" | "adjust";
+type TabDefinition = {
+  id: EditorTab;
+  label: string;
+  icon: ReactNode;
+};
 
-type LayoutStructureControlsProps = {
+const STUDIO_TABS: readonly TabDefinition[] = [
+  {
+    id: "photos",
+    label: "Photos",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <circle cx="8.5" cy="9.5" r="1.5" />
+        <path d="M21 15l-5-5-8 8" />
+      </svg>
+    ),
+  },
+  {
+    id: "tune",
+    label: "Tune",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="6" />
+        <path d="M20 20l-3.5-3.5M11 8v6M8 11h6" />
+      </svg>
+    ),
+  },
+  {
+    id: "layout",
+    label: "Layout",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <line x1="12" y1="3" x2="12" y2="21" />
+        <line x1="3" y1="12" x2="12" y2="12" />
+      </svg>
+    ),
+  },
+  {
+    id: "spacing",
+    label: "Spacing",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
+      </svg>
+    ),
+  },
+];
+
+export type StudioDockProps = {
+  activeTab: EditorTab;
+  isExporting: boolean;
+  photosSlot: ReactNode;
+  photoCount: number;
+  hasSelectedCell: boolean;
+  hasSelectedPhoto: boolean;
+  hasCopiedView: boolean;
+  zoomScale: number;
+  gap: number;
+  padding: number;
   aspectRatio: AspectRatio;
   canDeleteSplit: boolean;
   selectedCellCount: number;
-  disabled?: boolean;
+  onSelectTab: (tab: EditorTab) => void;
+  onZoomChange: (scale: number) => void;
+  onCenterPhoto: (axis: "horizontal" | "vertical") => void;
+  onCopyView: () => void;
+  onPasteView: () => void;
+  onSpacingChange: (gap: number, padding: number) => void;
   onAspectRatioChange: (aspectRatio: AspectRatio) => void;
+  onApplyAutoLayout: (kind: AutoLayoutKind) => void;
   onDeleteSplit: () => void;
   onEqualize: (axis: "width" | "height") => void;
-  onReset: () => void;
-  extraAction?: ReactNode;
+  onResetLayout: () => void;
 };
 
-function LayoutStructureControls({
+function LayoutTabPanel({
   aspectRatio,
+  photoCount,
   canDeleteSplit,
   selectedCellCount,
-  disabled = false,
+  disabled,
   onAspectRatioChange,
+  onApplyAutoLayout,
   onDeleteSplit,
   onEqualize,
-  onReset,
-  extraAction,
-}: LayoutStructureControlsProps) {
+  onResetLayout,
+}: {
+  aspectRatio: AspectRatio;
+  photoCount: number;
+  canDeleteSplit: boolean;
+  selectedCellCount: number;
+  disabled: boolean;
+  onAspectRatioChange: (aspectRatio: AspectRatio) => void;
+  onApplyAutoLayout: (kind: AutoLayoutKind) => void;
+  onDeleteSplit: () => void;
+  onEqualize: (axis: "width" | "height") => void;
+  onResetLayout: () => void;
+}) {
   const {
     selectedValue,
     setSelectedValue,
@@ -39,159 +116,282 @@ function LayoutStructureControls({
     parsedCustom,
   } = useAspectRatioDraft(aspectRatio, true);
 
+  const selectionSummary = canDeleteSplit
+    ? "1 divider selected"
+    : `${selectedCellCount} ${selectedCellCount === 1 ? "cell" : "cells"} selected`;
+
   return (
-    <>
-      <AspectRatioFields
-        selectLabel="Aspect"
-        selectedValue={selectedValue}
-        customWidth={customWidth}
-        customHeight={customHeight}
-        isCustomValid={parsedCustom.ok}
-        disabled={disabled}
-        onSelectionChange={(value) => {
-          setSelectedValue(value);
-          if (value === "custom") {
-            return;
-          }
-          onAspectRatioChange({ kind: "preset", value });
-        }}
-        onCustomWidthChange={setCustomWidth}
-        onCustomHeightChange={setCustomHeight}
-        onApplyCustom={() => {
-          if (parsedCustom.ok) {
-            onAspectRatioChange({ kind: "custom", width: parsedCustom.width, height: parsedCustom.height });
-          }
-        }}
-      />
-      <p className="selection-status" aria-live="polite">{selectedCellCount} cells selected</p>
-      <div className="button-row">
-        <button type="button" className="secondary" disabled={disabled} onClick={onReset}>Reset</button>
-        <button type="button" className="secondary" onClick={onDeleteSplit} disabled={disabled || !canDeleteSplit}>Delete Line</button>
-        <button type="button" className="secondary" onClick={() => onEqualize("width")} disabled={disabled || selectedCellCount < 2}>Equalize Widths</button>
-        <button type="button" className="secondary" onClick={() => onEqualize("height")} disabled={disabled || selectedCellCount < 2}>Equalize Heights</button>
-        {extraAction}
+    <div className="studio-tab-content layout-tab-content" aria-label="Layout controls">
+      <div className="layout-top-row">
+        <div className="layout-presets" role="group" aria-label="Quick layouts">
+          <button
+            type="button"
+            className="secondary"
+            disabled={disabled || photoCount === 0}
+            onClick={() => onApplyAutoLayout("horizontal")}
+          >
+            Horizontal
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={disabled || photoCount === 0}
+            onClick={() => onApplyAutoLayout("vertical")}
+          >
+            Vertical
+          </button>
+        </div>
+        <div className="layout-aspect-group">
+          <AspectRatioFields
+            selectLabel="Aspect"
+            selectedValue={selectedValue}
+            customWidth={customWidth}
+            customHeight={customHeight}
+            isCustomValid={parsedCustom.ok}
+            disabled={disabled}
+            onSelectionChange={(value) => {
+              setSelectedValue(value);
+              if (value === "custom") {
+                return;
+              }
+              onAspectRatioChange({ kind: "preset", value });
+            }}
+            onCustomWidthChange={setCustomWidth}
+            onCustomHeightChange={setCustomHeight}
+            onApplyCustom={() => {
+              if (parsedCustom.ok) {
+                onAspectRatioChange({
+                  kind: "custom",
+                  width: parsedCustom.width,
+                  height: parsedCustom.height,
+                });
+              }
+            }}
+          />
+        </div>
       </div>
-    </>
+
+      <p className="selection-status" aria-live="polite">
+        {selectionSummary}
+      </p>
+
+      <div className="layout-action-grid">
+        <button type="button" className="secondary" disabled={disabled} onClick={onResetLayout}>
+          Reset
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={disabled || !canDeleteSplit}
+          onClick={onDeleteSplit}
+        >
+          Delete Line
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={disabled || selectedCellCount < 2}
+          onClick={() => onEqualize("width")}
+        >
+          Equalize Widths
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={disabled || selectedCellCount < 2}
+          onClick={() => onEqualize("height")}
+        >
+          Equalize Heights
+        </button>
+      </div>
+    </div>
   );
 }
 
-type LayoutControlsProps = {
-  aspectRatio: AspectRatio;
-  canDeleteSplit: boolean;
-  selectedCellCount: number;
-  onAspectRatioChange: (aspectRatio: AspectRatio) => void;
-  onDeleteSplit: () => void;
-  onEqualize: (axis: "width" | "height") => void;
-  onReset: () => void;
-  onNext: () => void;
-};
-
-export function LayoutControls({ aspectRatio, canDeleteSplit, selectedCellCount, onAspectRatioChange, onDeleteSplit, onEqualize, onReset, onNext }: LayoutControlsProps) {
-  return (
-    <section className="control-panel" aria-label="Layout controls">
-      <LayoutStructureControls
-        aspectRatio={aspectRatio}
-        canDeleteSplit={canDeleteSplit}
-        selectedCellCount={selectedCellCount}
-        onAspectRatioChange={onAspectRatioChange}
-        onDeleteSplit={onDeleteSplit}
-        onEqualize={onEqualize}
-        onReset={onReset}
-        extraAction={<button type="button" onClick={onNext}>Next</button>}
-      />
-    </section>
-  );
-}
-
-type CollageControlsProps = {
-  canZoomPhoto: boolean;
-  hasCopiedView?: boolean;
-  interactionMode: CollageInteractionMode;
-  isExporting: boolean;
-  zoomScale: number;
-  gap: number;
-  padding: number;
-  aspectRatio?: AspectRatio;
-  canDeleteSplit?: boolean;
-  selectedCellCount?: number;
-  onImportFiles: (files: FileList) => void;
-  onToggleInteractionMode: () => void;
-  onZoomChange: (scale: number) => void;
-  onCenterPhoto?: (axis: "horizontal" | "vertical") => void;
-  onCopyView?: () => void;
-  onPasteView?: () => void;
-  onSpacingChange: (gap: number, padding: number) => void;
-  onAspectRatioChange?: (aspectRatio: AspectRatio) => void;
-  onDeleteSplit?: () => void;
-  onEqualize?: (axis: "width" | "height") => void;
-  onResetLayout?: () => void;
-  onExport: () => void;
-};
-
-export function CollageControls({
-  canZoomPhoto,
-  hasCopiedView = false,
-  interactionMode,
+export function StudioDock({
+  activeTab,
   isExporting,
+  photosSlot,
+  photoCount,
+  hasSelectedCell,
+  hasSelectedPhoto,
+  hasCopiedView,
   zoomScale,
   gap,
   padding,
   aspectRatio,
-  canDeleteSplit = false,
-  selectedCellCount = 0,
-  onImportFiles,
-  onToggleInteractionMode,
+  canDeleteSplit,
+  selectedCellCount,
+  onSelectTab,
   onZoomChange,
   onCenterPhoto,
   onCopyView,
   onPasteView,
   onSpacingChange,
   onAspectRatioChange,
+  onApplyAutoLayout,
   onDeleteSplit,
   onEqualize,
   onResetLayout,
-  onExport,
-}: CollageControlsProps) {
-  const showAdjustControls =
-    interactionMode === "adjust" &&
-    aspectRatio !== undefined &&
-    onAspectRatioChange !== undefined &&
-    onDeleteSplit !== undefined &&
-    onEqualize !== undefined &&
-    onResetLayout !== undefined;
-  const showPhotoViewActions =
-    canZoomPhoto &&
-    onCenterPhoto !== undefined &&
-    onCopyView !== undefined &&
-    onPasteView !== undefined;
+}: StudioDockProps) {
+  return (
+    <aside className="studio-dock" aria-label="Editor tools">
+      <div className="studio-tab-bar" role="tablist" aria-label="Editor sections">
+        {STUDIO_TABS.map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`studio-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              aria-controls={`studio-panel-${tab.id}`}
+              className={isSelected ? "studio-tab is-active" : "studio-tab"}
+              disabled={isExporting}
+              onClick={() => onSelectTab(tab.id)}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-  return <section className="control-panel compact fine-tune-tools" aria-label="Collage controls">
-    <label className={isExporting ? "file-button desktop-import-action is-disabled" : "file-button desktop-import-action"}>Import Photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={isExporting} onChange={(event) => { if (event.target.files) onImportFiles(event.target.files); event.target.value = ""; }} /></label>
-    <button type="button" disabled={isExporting} className={interactionMode === "adjust" ? "mode-toggle is-active" : "mode-toggle"} onClick={onToggleInteractionMode}>{interactionMode === "adjust" ? "Photo Editing" : "Adjust Layout"}</button>
-    <AdvancedSpacingControls gap={gap} padding={padding} onChange={onSpacingChange} disabled={isExporting} />
-    {showAdjustControls ? (
-      <div className="adjust-layout-tools" aria-label="Adjust layout controls">
-        <LayoutStructureControls
-          aspectRatio={aspectRatio}
-          canDeleteSplit={canDeleteSplit}
-          selectedCellCount={selectedCellCount}
-          disabled={isExporting}
-          onAspectRatioChange={onAspectRatioChange}
-          onDeleteSplit={onDeleteSplit}
-          onEqualize={onEqualize}
-          onReset={onResetLayout}
-        />
+      <div
+        id={`studio-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`studio-tab-${activeTab}`}
+        className="studio-drawer"
+      >
+        {activeTab === "photos" ? photosSlot : null}
+
+        {activeTab === "tune" ? (
+          <div className="studio-tab-content tune-tab-content" aria-label="Photo tune controls">
+            {hasSelectedPhoto ? (
+              <>
+                <label className="studio-slider-field">
+                  <span className="slider-label-row">
+                    <span>Zoom</span>
+                    <strong>{zoomScale.toFixed(2)}x</strong>
+                  </span>
+                  <input
+                    type="range"
+                    min={MIN_PHOTO_SCALE}
+                    max={MAX_PHOTO_SCALE}
+                    step="0.01"
+                    value={zoomScale}
+                    disabled={isExporting}
+                    onChange={(event) => onZoomChange(Number(event.target.value))}
+                  />
+                </label>
+                <div className="photo-view-actions" aria-label="Photo view actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={isExporting}
+                    title="Center photo horizontally"
+                    onClick={() => onCenterPhoto("horizontal")}
+                  >
+                    Center H
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={isExporting}
+                    title="Center photo vertically"
+                    onClick={() => onCenterPhoto("vertical")}
+                  >
+                    Center V
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={isExporting}
+                    title="Copy zoom and offset from selected cell"
+                    onClick={onCopyView}
+                  >
+                    Copy View
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={isExporting || !hasCopiedView}
+                    title="Paste copied zoom and offset to selected cell"
+                    onClick={onPasteView}
+                  >
+                    Paste View
+                  </button>
+                </div>
+              </>
+            ) : hasSelectedCell ? (
+              <div className="tune-empty-state">
+                <p>This cell is empty.</p>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={isExporting}
+                  onClick={() => onSelectTab("photos")}
+                >
+                  Choose photo
+                </button>
+              </div>
+            ) : (
+              <div className="tune-empty-state">
+                <p>Tap a photo on the canvas to adjust zoom and alignment.</p>
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {activeTab === "layout" ? (
+          <LayoutTabPanel
+            aspectRatio={aspectRatio}
+            photoCount={photoCount}
+            canDeleteSplit={canDeleteSplit}
+            selectedCellCount={selectedCellCount}
+            disabled={isExporting}
+            onAspectRatioChange={onAspectRatioChange}
+            onApplyAutoLayout={onApplyAutoLayout}
+            onDeleteSplit={onDeleteSplit}
+            onEqualize={onEqualize}
+            onResetLayout={onResetLayout}
+          />
+        ) : null}
+
+        {activeTab === "spacing" ? (
+          <div className="studio-tab-content spacing-tab-content" aria-label="Spacing controls">
+            <label className="studio-slider-field">
+              <span className="slider-label-row">
+                <span>Padding</span>
+                <strong>{padding}px</strong>
+              </span>
+              <input
+                type="range"
+                min="0"
+                max="128"
+                value={padding}
+                disabled={isExporting}
+                onChange={(event) => onSpacingChange(gap, Number(event.target.value))}
+              />
+            </label>
+            <label className="studio-slider-field">
+              <span className="slider-label-row">
+                <span>Gap</span>
+                <strong>{gap}px</strong>
+              </span>
+              <input
+                type="range"
+                min="0"
+                max="64"
+                value={gap}
+                disabled={isExporting}
+                onChange={(event) => onSpacingChange(Number(event.target.value), padding)}
+              />
+            </label>
+          </div>
+        ) : null}
       </div>
-    ) : null}
-    {canZoomPhoto ? <label>Zoom <strong>{zoomScale.toFixed(2)}x</strong><input type="range" min={MIN_PHOTO_SCALE} max={MAX_PHOTO_SCALE} step="0.01" value={zoomScale} disabled={isExporting || interactionMode === "adjust"} onChange={(e) => onZoomChange(Number(e.target.value))} /></label> : null}
-    {showPhotoViewActions ? (
-      <div className="photo-view-actions" aria-label="Photo view actions">
-        <button type="button" className="secondary" disabled={isExporting} title="Center photo horizontally" onClick={() => onCenterPhoto("horizontal")}>Center H</button>
-        <button type="button" className="secondary" disabled={isExporting} title="Center photo vertically" onClick={() => onCenterPhoto("vertical")}>Center V</button>
-        <button type="button" className="secondary" disabled={isExporting} title="Copy zoom and offset from selected cell" onClick={onCopyView}>Copy View</button>
-        <button type="button" className="secondary" disabled={isExporting || !hasCopiedView} title="Paste copied zoom and offset to selected cell" onClick={onPasteView}>Paste View</button>
-      </div>
-    ) : null}
-    <div className="button-row export-row"><button className="export-action" type="button" onClick={onExport} disabled={isExporting}>{isExporting ? "Exporting..." : <><span className="desktop-export-label">Export PNG</span><span className="mobile-export-label">Export</span></>}</button></div>
-  </section>;
+    </aside>
+  );
 }

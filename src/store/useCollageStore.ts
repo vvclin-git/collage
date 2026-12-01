@@ -3,8 +3,8 @@ import type {
   AutoLayoutKind,
   AspectRatio,
   CopiedPhotoView,
+  EditorTab,
   LayoutState,
-  ManualAspectOrigin,
   PhotoAsset,
   PhotoPlacement,
   SplitDirection,
@@ -31,7 +31,7 @@ import { createCoverPlacement } from "../lib/photos";
 
 export type CollageStore = {
   workflowStep: WorkflowStep;
-  manualAspectOrigin?: ManualAspectOrigin;
+  editorTab: EditorTab;
   layout: LayoutState;
   photos: PhotoAsset[];
   placements: Record<string, PhotoPlacement | undefined>;
@@ -39,6 +39,7 @@ export type CollageStore = {
   selectedCellId?: string;
   selectedLayoutLeafIds: string[];
   copiedPhotoView?: CopiedPhotoView;
+  setEditorTab: (tab: EditorTab) => void;
   setGap: (gap: number) => void;
   setPadding: (padding: number) => void;
   setSpacing: (gap: number, padding: number) => void;
@@ -55,16 +56,12 @@ export type CollageStore = {
   resetLayout: () => void;
   importPhotoAssets: (photos: PhotoAsset[]) => void;
   removePhotoAsset: (photoId: string) => void;
-  openManualAspect: (origin: ManualAspectOrigin) => void;
-  cancelManualAspect: () => void;
-  startManualLayout: (aspectRatio: AspectRatio) => void;
-  cancelManualLayout: () => void;
-  finishManualLayout: () => void;
+  startManualLayout: (aspectRatio?: AspectRatio) => void;
   applyAutoLayout: (kind: AutoLayoutKind) => void;
   invalidateLayoutForPhotoSetChange: () => void;
   clearAllAndReset: () => void;
   selectCell: (cellId?: string) => void;
-  placePhoto: (cellId: string, photoId: string) => void;
+  placePhoto: (cellId: string, photoId: string, options?: { selectPlacedCell?: boolean }) => void;
   removePlacement: (cellId: string) => void;
   updatePlacement: (cellId: string, placement: PhotoPlacement) => void;
   setCopiedPhotoView: (view?: CopiedPhotoView) => void;
@@ -102,12 +99,31 @@ function createInitialPlacement(
 
 export const useCollageStore = create<CollageStore>((set) => ({
   workflowStep: "start",
-  manualAspectOrigin: undefined,
+  editorTab: "photos",
   layout: initialLayout(),
   photos: [],
   placements: {},
   selectedLayoutLeafIds: [],
   copiedPhotoView: undefined,
+  setEditorTab: (tab) =>
+    set((state) => {
+      if (tab === "layout") {
+        return {
+          editorTab: tab,
+          selectedCellId: undefined,
+        };
+      }
+
+      if (state.editorTab === "layout") {
+        return {
+          editorTab: tab,
+          selectedSplitId: undefined,
+          selectedLayoutLeafIds: [],
+        };
+      }
+
+      return { editorTab: tab };
+    }),
   setGap: (gap) =>
     set((state) => ({
       layout: { ...state.layout, gap },
@@ -242,7 +258,6 @@ export const useCollageStore = create<CollageStore>((set) => ({
         return {
           photos: nextPhotos,
           workflowStep: "choose-layout",
-          manualAspectOrigin: undefined,
         };
       }
       return {
@@ -272,39 +287,20 @@ export const useCollageStore = create<CollageStore>((set) => ({
         placements,
       };
     }),
-  openManualAspect: (origin) => set({ workflowStep: "manual-aspect", manualAspectOrigin: origin }),
-  cancelManualAspect: () =>
-    set((state) => ({
-      workflowStep: state.manualAspectOrigin ?? "choose-layout",
-      manualAspectOrigin: undefined,
-    })),
   startManualLayout: (aspectRatio) =>
     set((state) => ({
-      layout: { ...state.layout, root: createRootLeaf(), aspectRatio },
+      layout: {
+        ...state.layout,
+        root: createRootLeaf(),
+        aspectRatio: aspectRatio ?? { kind: "preset", value: "1:1" },
+      },
       placements: {},
       selectedSplitId: undefined,
       selectedCellId: undefined,
       selectedLayoutLeafIds: [],
-      workflowStep: "manual-layout",
-      manualAspectOrigin: undefined,
+      workflowStep: "edit-collage",
+      editorTab: "layout",
     })),
-  cancelManualLayout: () =>
-    set((state) => ({
-      layout: { ...state.layout, root: createRootLeaf() },
-      placements: {},
-      selectedSplitId: undefined,
-      selectedCellId: undefined,
-      selectedLayoutLeafIds: [],
-      workflowStep: "choose-layout",
-      manualAspectOrigin: undefined,
-    })),
-  finishManualLayout: () => set({
-    workflowStep: "edit-collage",
-    manualAspectOrigin: undefined,
-    selectedSplitId: undefined,
-    selectedCellId: undefined,
-    selectedLayoutLeafIds: [],
-  }),
   applyAutoLayout: (kind) =>
     set((state) => {
       const weights = state.photos.map((photo) =>
@@ -347,7 +343,7 @@ export const useCollageStore = create<CollageStore>((set) => ({
         selectedCellId: undefined,
         selectedLayoutLeafIds: [],
         workflowStep: "edit-collage",
-        manualAspectOrigin: undefined,
+        editorTab: state.workflowStep === "edit-collage" ? state.editorTab : "photos",
       };
     }),
   invalidateLayoutForPhotoSetChange: () =>
@@ -358,14 +354,14 @@ export const useCollageStore = create<CollageStore>((set) => ({
       selectedCellId: undefined,
       selectedLayoutLeafIds: [],
       workflowStep: "choose-layout",
-      manualAspectOrigin: undefined,
+      editorTab: "photos",
     })),
   clearAllAndReset: () =>
     set((state) => {
       for (const src of new Set(state.photos.map((photo) => photo.src))) URL.revokeObjectURL(src);
       return {
         workflowStep: "start",
-        manualAspectOrigin: undefined,
+        editorTab: "photos",
         layout: initialLayout(),
         photos: [],
         placements: {},
@@ -380,15 +376,16 @@ export const useCollageStore = create<CollageStore>((set) => ({
     selectedSplitId: undefined,
     selectedLayoutLeafIds: [],
   }),
-  placePhoto: (cellId, photoId) =>
+  placePhoto: (cellId, photoId, options) =>
     set((state) => {
       const photo = state.photos.find((item) => item.id === photoId);
+      const selectPlacedCell = options?.selectPlacedCell ?? true;
       return {
         placements: {
           ...state.placements,
           [cellId]: createInitialPlacement(state.layout, photo, cellId, photoId),
         },
-        selectedCellId: cellId,
+        selectedCellId: selectPlacedCell ? cellId : state.selectedCellId,
         selectedSplitId: undefined,
         selectedLayoutLeafIds: [],
       };
@@ -414,7 +411,6 @@ export function snapshotAppState() {
   const state = useCollageStore.getState();
   return {
     workflowStep: state.workflowStep,
-    manualAspectOrigin: state.manualAspectOrigin,
     layout: state.layout,
     photos: state.photos,
     placements: state.placements,

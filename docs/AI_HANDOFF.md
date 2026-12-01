@@ -2,35 +2,35 @@
 
 ## Current focus
 
-Completed GitHub issue #3 ("allow layout edit after horizontal/vertical layout selected"), cleanup fixes (non-destructive photo import/removal, shared controls, canvas drag/gesture fixes), and new Photo Editing view actions (**Center H**, **Center V**, **Copy View**, **Paste View**).
+Completed the responsive Studio UI redesign (Direction B + Flow 2) on branch `update_app_ui`, replacing the stacked mobile form layout and separate manual-setup screens with a 3-step workflow and full-viewport 4-tab Studio Editor (`Photos`, `Tune`, `Layout`, `Spacing`).
 
 ## Current state
 
-- Committed on `main` with all automated tests (`93/93`), production build, and live desktop/mobile browser checks passing.
-- Layout engine, Zustand store, normalized photo placement math, Adjust Layout UI, Center H/V + Copy/Paste View actions, export pipeline, unit/component tests, `README.md`, and `CHANGELOG.md` are all updated.
+- Committed on branch `update_app_ui` (not yet merged into `main`).
+- All automated Vitest tests (`10/10` files, `88/88` tests), `tsc -b && vite build`, `git diff --check`, and live mobile (`390x844`) + desktop (`1280x800`) browser checks pass.
+- Temporary Vite dev server on port `5174` was stopped after verification.
 
 ## Files recently changed
 
-- Layout & photo math: `src/types.ts`, `src/lib/layout.ts`, `src/lib/photos.ts`, `src/lib/export.ts`
-- State: `src/store/useCollageStore.ts`
-- Components & hooks: `src/App.tsx`, `src/components/CollageEditor.tsx`, `src/components/LayoutEditor.tsx`, `src/components/Toolbar.tsx`, `src/components/ManualAspectPanel.tsx`, `src/components/PhotoTray.tsx`, `src/components/SplitHandles.tsx`, `src/components/AspectRatioFields.tsx`, `src/hooks/useLayoutStageGestures.ts`, `src/styles.css`
-- Tests: `src/lib/layout.test.ts`, `src/lib/photos.test.ts`, `src/lib/export.test.ts`, `src/store/useCollageStore.test.ts`, `src/components/CollageEditor.test.tsx`, `src/components/LayoutEditor.test.tsx`, `src/components/Toolbar.test.tsx`, `src/App.test.tsx`
+- Types & store: `src/types.ts`, `src/store/useCollageStore.ts`
+- Components & styles: `src/App.tsx`, `src/components/CollageEditor.tsx`, `src/components/Toolbar.tsx`, `src/components/PhotoTray.tsx`, `src/components/ChooseLayoutScreen.tsx`, `src/components/WorkflowStartScreen.tsx`, `src/components/EmptyCanvasPreview.tsx`, `src/styles.css`
+- Removed obsolete screens: `src/components/LayoutEditor.tsx`, `src/components/LayoutEditor.test.tsx`, `src/components/ManualAspectPanel.tsx`, `src/components/AdvancedSpacingControls.tsx`
+- Tests: `src/App.test.tsx`, `src/store/useCollageStore.test.ts`, `src/components/CollageEditor.test.tsx`, `src/components/Toolbar.test.tsx`, `src/components/PhotoTray.test.tsx`, `src/components/WorkflowScreens.test.tsx`
 - Docs: `README.md`, `CHANGELOG.md`, `docs/AI_HANDOFF.md`
 
 ## Important decisions
 
-- `PhotoPlacement` now uses canonical canvas-normalized geometry (`photoId`, `centerX`, `centerY`, `baseWidth`, `scale`) where `baseWidth` is normalized by `max(canvasWidth, canvasHeight)` so photo aspect ratio never distorts when canvas aspect changes and preview/export parity holds at any viewport or export size.
-- `splitLeaf` retains the original leaf node (and its ID/placement) as `children[0]` (left/top) and adds a new empty leaf as `children[1]`.
-- `collapseSplit` deterministically retains the first occupied leaf ID in visual order (or the first visual leaf ID if empty) and returns `removedLeafIds` / `removedSplitIds` for atomic store migration.
-- `CollageEditor` disables Konva image `listening` and touch pinch pointer capture while `Adjust Layout` mode is active so mouse and touch layout gestures never compete with photo pan/zoom.
-- `importPhotoAssets` and `removePhotoAsset` preserve the active layout and unaffected placements instead of wiping the collage.
+- Streamlined `WorkflowStep` to `"start" | "choose-layout" | "edit-collage"` and moved `editorTab` (`"photos" | "tune" | "layout" | "spacing"`) into Zustand so tab state and Adjust Layout mode (`editorTab === "layout"`) stay strictly synchronized.
+- Choosing **Manual** on `Choose Layout` opens the Studio Editor directly on the `Layout` tab with a single 1:1 cell; choosing **Horizontal** or **Vertical** opens the Studio Editor on the `Photos` tab.
+- Tapping a tray photo without an explicit cell selection automatically fills the first empty cell in visual order while leaving `selectedCellId` unset so multiple empty cells can be filled sequentially; tapping a cell explicitly selects it for replacement or tuning.
+- Omitted a Back button in the Studio top bar since layout presets, photo management, and Clear All are all directly accessible inside the 4 tabs; placed primary `Export` (`Export PNG` on desktop) in the top bar.
 
 ## Tests run
 
-- `pnpm.cmd test`: **11/11 test files passed (93/93 tests)**.
-- `pnpm.cmd build` (`tsc -b && vite build`): passed (`dist/` built cleanly in 2.81s).
+- `pnpm.cmd test`: **10/10 test files passed (88/88 tests)**.
+- `pnpm.cmd build` (`tsc -b && vite build`): passed cleanly.
 - `git diff --check`: passed.
-- Live browser checks on `http://127.0.0.1:5173/collage/` (desktop `1280x800` and mobile `390x844`): verified Issue #3 Adjust Layout editing, PNG export, non-destructive photo removal, and the new **Center H / Center V / Copy View / Paste View** controls on both desktop and mobile viewports.
+- Live browser verification on `http://127.0.0.1:5174/collage/` at mobile `390x844` and desktop `1280x800`: verified Start, Choose Layout, Manual → Layout tab swipe-split, Photos tab smart auto-fill, Tune tab zoom/copy view, Layout tab + Custom aspect ratio, Spacing tab live sliders, PNG export download, and zero vertical overflow on mobile (`844px` exact across all tabs).
 
 ## Known issues
 
@@ -38,8 +38,8 @@ Completed GitHub issue #3 ("allow layout edit after horizontal/vertical layout s
 
 ## Next recommended step
 
-- Monitor the GitHub Pages deployment workflow on `main` and begin the next requested enhancement or bug fix.
+- User review of the updated UI on `update_app_ui`, followed by any requested polish adjustments and committing/merging when approved.
 
 ## Suggested scope for next thread
 
-Verification, any test or visual polish fixes surfaced by browser testing, and branch/PR preparation if requested.
+Visual feedback tweaks on `update_app_ui` or commit/PR preparation if requested by the user.

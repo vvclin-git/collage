@@ -5,6 +5,7 @@ type PhotoTrayProps = {
   photoCount: number;
   isPickingDisabled: boolean;
   selectedCellId?: string;
+  canAutoFillEmptyCell?: boolean;
   isExporting: boolean;
   onClearAll: () => void;
   onImportFiles: (files: FileList) => void;
@@ -17,26 +18,40 @@ export function PhotoTray({
   photoCount,
   isPickingDisabled,
   selectedCellId,
+  canAutoFillEmptyCell = false,
   isExporting,
   onClearAll,
   onImportFiles,
   onPickPhoto,
   onRemovePhoto,
 }: PhotoTrayProps) {
-  const canPickPhoto = Boolean(selectedCellId) && !isPickingDisabled;
+  const canPickPhoto = !isPickingDisabled && (Boolean(selectedCellId) || canAutoFillEmptyCell);
+
+  const statusText = isPickingDisabled
+    ? "Switch to Photos to place images"
+    : selectedCellId
+      ? "Tap a photo for the selected cell"
+      : canAutoFillEmptyCell
+        ? "Tap a photo to fill the next empty cell"
+        : "Tap a cell on the canvas to replace its photo";
 
   return (
     <section className="photo-tray" aria-label="Photo tray">
       <div className="tray-header">
-        <h2>Photo Tray</h2>
-        <span>
-          {isPickingDisabled
-            ? "Switch to Photo Editing to place photos"
-            : selectedCellId
-              ? "Choose a photo for the selected cell"
-              : "Select a cell first"}
-        </span>
-        <button type="button" className="secondary tray-clear" disabled={photoCount === 0 || isExporting} onClick={onClearAll}>Clear All</button>
+        <div className="tray-heading-group">
+          <h2>
+            Photo Tray <span className="tray-count">({photoCount})</span>
+          </h2>
+          <span className="tray-hint">{statusText}</span>
+        </div>
+        <button
+          type="button"
+          className="secondary tray-clear"
+          disabled={photoCount === 0 || isExporting}
+          onClick={onClearAll}
+        >
+          Clear All
+        </button>
       </div>
       <div className="tray-list">
         {photos.length === 0 ? (
@@ -46,7 +61,7 @@ export function PhotoTray({
             <div
               key={photo.id}
               className={canPickPhoto ? "tray-photo" : "tray-photo is-pick-disabled"}
-              draggable
+              draggable={!isPickingDisabled}
               onDragStart={(event) => {
                 event.dataTransfer.setData("application/x-photo-id", photo.id);
                 event.dataTransfer.effectAllowed = "move";
@@ -80,7 +95,7 @@ export function PhotoTray({
             </div>
           ))
         )}
-        <label className={isExporting ? "tray-add mobile-import-action is-disabled" : "tray-add mobile-import-action"}>
+        <label className={isExporting ? "tray-add is-disabled" : "tray-add"} title="Add photos">
           <span aria-hidden="true">+</span>
           <span className="visually-hidden">Add photos</span>
           <input

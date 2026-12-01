@@ -16,20 +16,23 @@ Photo Collage is a browser-based editor for creating custom photo collages and e
 
 1. **Import photos.** Start by choosing one or more JPG, PNG, or WebP files. The app keeps them in the photo tray and does not upload them.
 2. **Choose a layout.**
-   - **Horizontal** places the photos left to right.
-   - **Vertical** places the photos top to bottom.
-   - **Manual** lets you choose the canvas aspect before drawing your own layout.
-3. **Fine-tune the result.** Select a cell and choose a tray photo, or drag a photo into the cell. Drag a placed photo to pan it; use pinch zoom or the zoom control to scale it.
-4. **Adjust the structure when needed.** In a Manual layout or in the collage editor's **Adjust Layout** mode, swipe across any cell to split it, drag dividers to resize, select a divider to delete it, select cells to equalize widths or heights, adjust gap/padding, or change the canvas aspect ratio without losing your placed photos.
-5. **Export.** Select **Export PNG** to download the finished collage.
+   - **Horizontal** places the photos left to right and opens the studio editor on the **Photos** tab.
+   - **Vertical** places the photos top to bottom and opens the studio editor on the **Photos** tab.
+   - **Manual** opens the studio editor directly on the **Layout** tab with a blank 1:1 canvas ready to split.
+3. **Edit in the 4-tab studio (`Photos`, `Tune`, `Layout`, `Spacing`).**
+   - **Photos:** Add or remove images, clear all, or tap photos to place them (tapping a photo with no cell selected automatically fills the next empty cell; tap any cell to replace it, or drag photos onto cells on desktop).
+   - **Tune:** Drag a placed photo on the canvas to pan, use pinch zoom or the **Zoom** slider to scale, and use **Center H**, **Center V**, **Copy View**, and **Paste View**.
+   - **Layout:** Automatically activates layout editing (locking photo pan/zoom). Swipe across any cell to split it, drag dividers to resize, select a divider to delete it, select cells to equalize widths or heights, switch to Horizontal/Vertical, reset to one cell, or change the preset/custom canvas aspect ratio.
+   - **Spacing:** Adjust outer **Padding** and cell **Gap** live while previewing the collage.
+4. **Export.** Select **Export** (**Export PNG** on desktop) in the top bar to download the finished collage.
 
 ## Layout and editing notes
 
-Generated Horizontal and Vertical layouts automatically size cells from the aspect ratios of the imported photos and place those photos in import order. Both generated and Manual layouts remain fully editable in **Adjust Layout** mode. Rebuilding with any layout option replaces the current layout adjustments.
+Generated Horizontal and Vertical layouts automatically size cells from the aspect ratios of the imported photos and place those photos in import order. Both generated and Manual layouts remain fully editable in the **Layout** tab. Rebuilding with Horizontal or Vertical replaces the current layout adjustments (with confirmation when layout edits or placements already exist).
 
-Manual layouts begin with one empty canvas. Choose one of these presets—1:1, 4:5, 5:4, 3:4, 4:3, 16:9, or 9:16—or provide a valid custom width-to-height ratio. Create, resize, or delete dividers before selecting **Next** to continue to the collage editor.
+Manual layouts begin with one empty 1:1 canvas inside the **Layout** tab. Choose one of the aspect presets—1:1, 4:5, 5:4, 3:4, 4:3, 16:9, or 9:16—or provide a valid custom width-to-height ratio (1:10 through 10:1), swipe to create dividers, and switch to the **Photos** tab to fill the cells.
 
-In **Photo Editing** mode, you can place, pan, and zoom photos (double-click a placed photo to cover-fit it to its current cell). When a placed photo cell is selected, use **Center H** / **Center V** to center the photo horizontally or vertically at its current zoom level, and **Copy View** / **Paste View** to reuse the zoom and cell-relative offset across other cells. In **Adjust Layout** mode, photo selection, placement, drag, pan, and zoom controls are disabled so layout gestures take precedence. Splitting an occupied cell keeps its photo in the first (top/left) child and leaves the second child empty; deleting a divider retains the first assigned photo in visual order (left before right, top before bottom) while keeping displaced photos available in the tray.
+In **Photos**, **Tune**, and **Spacing**, you can select, pan, and zoom photos (double-click a placed photo to cover-fit it to its current cell). Switching to the **Layout** tab disables photo selection, placement, drag, pan, and zoom so layout gestures take precedence. Splitting an occupied cell keeps its photo in the first (top/left) child and leaves the second child empty; deleting a divider retains the first assigned photo in visual order (left before right, top before bottom) while keeping displaced photos available in the tray.
 
 Layout, spacing, and canvas-aspect changes preserve each photo's canvas-relative size and focal position instead of cover-refitting automatically, so intentional blank areas remain visible and match between preview and PNG export.
 
